@@ -63,13 +63,18 @@ try
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
     }));
     var options = new CoreOptions(0, temp.FullName);
+    var cookies = new CookieContainer();
+    string oldToken;
+    string oldCookieName;
     await using (var app = CoreApp.Create(options, fake))
     {
         await app.StartAsync();
-        using var browser = Browser(app.Urls.Single());
+        using var browser = Browser(app.Urls.Single(), cookies);
         using var ready = await browser.GetAsync("/");
         var page = await ready.Content.ReadAsStringAsync();
         var token = Token(page);
+        oldToken = token;
+        oldCookieName = cookies.GetCookies(browser.BaseAddress!).Cast<Cookie>().Single().Name;
         Require(fetched == 0 && WebUtility.HtmlDecode(page).Contains("Henüz haber yok"), "An empty startup makes no network request.");
         Require(Regex.Matches(page, "<details class=\"source-card\"").Count == 5
             && Regex.Matches(page, "<details class=\"source-card\" open>").Count == 1
@@ -109,10 +114,20 @@ try
     await using (var reopened = CoreApp.Create(options, fake))
     {
         await reopened.StartAsync();
-        using var browser = Browser(reopened.Urls.Single());
-        var page = await browser.GetStringAsync("/");
+        using var browser = Browser(reopened.Urls.Single(), cookies);
+        const string legacyCookie = "Emecworks.CtiCore.Antiforgery";
+        cookies.Add(browser.BaseAddress!, new Cookie(legacyCookie, "old-preview", "/"));
+        using var ready = await browser.GetAsync("/");
+        var page = await ready.Content.ReadAsStringAsync();
         Require(Regex.Matches(page, "/2026/11/01/example/").Count == 1 && fetched == 7,
             "Reopening the app preserves the single stored article without contacting the publisher.");
+        var active = cookies.GetCookies(browser.BaseAddress!).Cast<Cookie>().Single();
+        Require(active.Name != oldCookieName && active.Name != legacyCookie,
+            "Restart issues a fresh cookie and expires the old session and legacy cookie.");
+        Require((await Submit(browser, oldToken)).Status == 400 && fetched == 7,
+            "A form left open from the previous process cannot trigger collection.");
+        mode = "normal";
+        Require(await Submit(browser, Token(page)) == Redirect("0"), "Refreshing the page after restart supplies a usable form.");
         await reopened.StopAsync();
     }
     Console.WriteLine("PASS: loopback HTTP, form guards, allowlist, redirect/DTD/oversize rejection, concurrent refresh, SQLite dedup and restart.");
@@ -615,8 +630,9 @@ static string Token(string page)
     return WebUtility.HtmlDecode(match.Groups[1].Value);
 }
 
-static HttpClient Browser(string address) =>
-    new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false }) { BaseAddress = new Uri(address) };
+static HttpClient Browser(string address, CookieContainer? cookies = null) =>
+    new(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, CookieContainer = cookies ?? new() })
+    { BaseAddress = new Uri(address) };
 
 static (int Status, string Redirect) Redirect(string status, string source = "microsoft-security", string? filter = null) =>
     (303, $"/?source={source}&status={status}{(filter is null ? "" : "&filter=" + filter)}#source-{source}");

@@ -112,6 +112,7 @@ internal static class Dashboard
         html.Append("</div></section></div>");
         AppendAppearance(html, token, query, view, appearance, appearanceMessage);
         if (view == "settings") AppendAiSettings(html, token, query, aiEnabled, aiConfigurable, aiSettingsMessage);
+        html.Append("</div>");
         return html.Append("</main></div></body></html>").ToString();
     }
 
@@ -255,7 +256,7 @@ internal static class Dashboard
             """);
         if (message is not null)
             html.Append($"<p class=\"settings-status\" role=\"status\">{Escape(message)}</p>");
-        html.Append("</form></section></div>");
+        html.Append("</form></section>");
     }
 
     private static string LoadStyles()
@@ -273,29 +274,34 @@ internal static class Dashboard
             <section class="board settings-board" aria-labelledby="ai-settings-heading">
             <div class="settings-section"><h2 id="ai-settings-heading" tabindex="-1">Türkçe AI özeti</h2>
             <p>İsteğe bağlıdır. Yalnız bir haberde özet düğmesine bastığında başlığı ve RSS açıklaması Gemini’ye gönderilir; kota veya ücret uygulanabilir.</p>
-            </div>
             """);
         if (!configurable)
             html.Append(enabled ? "<p>Gemini başlangıç ayarlarından bağlı.</p>" : "<p>Gemini kapalı.</p>");
         else
         {
             html.Append(enabled ? "<p>Gemini bu oturumda açık.</p>" : "<p>Gemini kapalı.</p>");
-            html.Append("<p id=\"ai-key-help\">Anahtar diske yazılmaz. CTI kapanınca yeniden girmen gerekir.</p>");
+            html.Append("<p>CTI kapanınca anahtar unutulur.</p>");
+        }
+        if (message is not null)
+            html.Append($"<p class=\"settings-status ai-settings-status\" role=\"status\">{Escape(message)}</p>");
+        html.Append("</div>");
+        if (configurable)
+        {
             AppendAiForm("connect");
             html.Append("""
                 <div class="brand-field"><label for="ai-key">Gemini API anahtarı</label>
-                <input id="ai-key" name="apiKey" type="password" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="ai-key-help" required></div>
+                <input id="ai-key" name="apiKey" type="password" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="ai-key-help" required>
+                <p id="ai-key-help">Anahtar diske yazılmaz.</p></div>
+                <div class="settings-actions">
                 """);
-            html.Append(enabled ? "<button type=\"submit\" class=\"action\">Anahtarı değiştir</button></form>"
-                : "<button type=\"submit\" class=\"action action--primary\">Bu oturum için etkinleştir</button></form>");
+            html.Append(enabled ? "<button type=\"submit\" class=\"action\">Anahtarı değiştir</button></div></form>"
+                : "<button type=\"submit\" class=\"action action--primary\">Bu oturum için etkinleştir</button></div></form>");
             if (enabled)
             {
                 AppendAiForm("disconnect");
                 html.Append("<button type=\"submit\" class=\"action\">AI özetini kapat</button></form>");
             }
         }
-        if (message is not null)
-            html.Append($"<p class=\"settings-status\" role=\"status\">{Escape(message)}</p>");
         html.Append("</section>");
 
         void AppendAiForm(string mode)

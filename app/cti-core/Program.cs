@@ -90,6 +90,8 @@ namespace CtiCore
 
     internal static class CoreApp
     {
+        private const string LegacyAntiforgeryCookie = "Emecworks.CtiCore.Antiforgery";
+
         public static WebApplication Create(CoreOptions options, HttpClient publisher,
             TimeProvider? clock = null, TimeSpan? pollInterval = null, GeminiSummaryClient? summaryClient = null,
             HttpClient? sessionTransport = null)
@@ -103,9 +105,13 @@ namespace CtiCore
                 k.Limits.MaxRequestBodySize = 8192;
                 k.Listen(IPAddress.Loopback, options.Port);
             });
+            // Keys are process-local. A previous process's cookie must not be handed to its successor for decryption.
+            string cookiePrefix = $"{LegacyAntiforgeryCookie}.{options.Port}.";
+            string cookieName = cookiePrefix + Guid.NewGuid().ToString("N");
             builder.Services.AddAntiforgery(o =>
             {
-                o.Cookie.Name = "Emecworks.CtiCore.Antiforgery";
+                o.Cookie.Name = cookieName;
+                o.Cookie.Path = "/";
                 o.Cookie.HttpOnly = true;
                 o.Cookie.SameSite = SameSiteMode.Strict;
                 o.Cookie.IsEssential = true;
@@ -146,6 +152,13 @@ namespace CtiCore
                 if (!NewsQuery.TryRead(values["filter"], values["q"], values["page"], out var query)
                     || chosenView.Count > 1 || (chosenView.Count == 1 && chosenView[0] is not ("news" or "sources" or "settings")))
                     return Results.BadRequest();
+                foreach (var name in ctx.Request.Cookies.Keys)
+                {
+                    if (name == LegacyAntiforgeryCookie || (name != cookieName
+                        && name.StartsWith(cookiePrefix, StringComparison.Ordinal)
+                        && Guid.TryParseExact(name.AsSpan(cookiePrefix.Length), "N", out _)))
+                        ctx.Response.Cookies.Delete(name, new CookieOptions { Path = "/", SameSite = SameSiteMode.Strict, HttpOnly = true });
+                }
                 var token = antiforgery.GetAndStoreTokens(ctx);
                 var status = ctx.Request.Query["status"].ToString();
                 var message = status switch
