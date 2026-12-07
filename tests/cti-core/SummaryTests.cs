@@ -9,11 +9,18 @@ internal static class SummaryTests
     private const string NoExcerpt = "https://www.microsoft.com/en-us/security/blog/no-description/";
     private const string Other = "https://www.microsoft.com/en-us/security/blog/other/";
     private const string FakeKey = "test_key_not_a_real_google_key";
+    private const string FakeAuthKey = "AQ.test_fixture-not_a_real_google_key";
 
     public static async Task Run(string directory)
     {
         Check(GeminiSettings.Read(null, null) is null && GeminiSettings.Read("bad\r\nkey", null) is null
             && GeminiSettings.Read(FakeKey, "https://example.test/models/gemini") is null, "AI is off without valid local configuration.");
+        Check(GeminiSettings.Read(" " + FakeAuthKey + " ", null)?.ApiKey == FakeAuthKey
+            && GeminiSettings.Read("AQ.", null) is null && GeminiSettings.Read("AQ.bad.value", null) is null
+            && GeminiSettings.Read("AQ.bad\r\nvalue", null) is null
+            && GeminiSettings.Read("AQ.bad,value", null) is null
+            && GeminiSettings.Read("AQ." + new string('x', GeminiSettings.MaximumApiKeyLength), null) is null,
+            "Authorization keys preserve the AQ. prefix and reject unsafe or oversized values.");
         var settings = GeminiSettings.Read(FakeKey, null) ?? throw new InvalidOperationException("Missing test settings.");
         var options = new CoreOptions(0, Path.Combine(directory, "ai-summary"));
         var store = new ArticleStore(options.DataDirectory);
@@ -43,7 +50,8 @@ internal static class SummaryTests
             int n = Interlocked.Increment(ref api);
             Check(request.Method == HttpMethod.Post && request.RequestUri?.AbsoluteUri
                 == $"https://generativelanguage.googleapis.com/v1beta/models/{settings.Model}:generateContent"
-                && request.Headers.GetValues("x-goog-api-key").Single() == FakeKey, "Only Gemini gets the configured key, in the request header.");
+                && request.Headers.GetValues("x-goog-api-key").Single() == (n <= 4 ? FakeKey : FakeAuthKey),
+                "Only Gemini gets the configured key, in the request header, including AQ. for authorization keys.");
             var raw = await request.Content!.ReadAsStringAsync(ct);
             using var payload = JsonDocument.Parse(raw);
             using var article = JsonDocument.Parse(payload.RootElement.GetProperty("contents")[0].GetProperty("parts")[0]
@@ -128,13 +136,13 @@ internal static class SummaryTests
                 Check((await Configure(browser, formToken, "connect", FakeKey, "https://example.test")).Status == 400
                     && (await Configure(browser, "bad-token", "connect", FakeKey)).Status == 400,
                     "Settings require the same origin and antiforgery token.");
-                var configured = await Configure(browser, formToken, "connect", FakeKey);
+                var configured = await Configure(browser, formToken, "connect", FakeAuthKey);
                 Check(configured.Status == 303 && configured.Location!.Contains("ai-settings=configured")
-                    && !configured.Location.Contains(FakeKey) && api == 4,
+                    && !configured.Location.Contains(FakeAuthKey) && api == 4,
                     "Setting up the session does not call the provider or return the key.");
                 Check((await Configure(browser, formToken, "connect", "bad key")).Location!.Contains("ai-settings=invalid"),
                     "An invalid replacement does not clear the previous key.");
-                Check(!(await browser.GetStringAsync("/?view=settings")).Contains(FakeKey)
+                Check(!(await browser.GetStringAsync("/?view=settings")).Contains(FakeAuthKey)
                     && (await browser.GetStringAsync("/")).Contains("action=\"/summary\"")
                     && Is(await Post(browser, formToken, Other), "key") && api == 5,
                     "Only explicit summary generation uses the stored session key.");

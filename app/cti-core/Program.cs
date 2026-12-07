@@ -275,7 +275,7 @@ namespace CtiCore
                     return Results.BadRequest();
                 var mode = form["mode"][0]!;
                 var keys = form["apiKey"];
-                if ((mode == "connect" && (keys.Count != 1 || keys[0] is not { Length: <= 256 }))
+                if ((mode == "connect" && (keys.Count != 1 || keys[0] is not { Length: <= GeminiSettings.MaximumApiKeyLength }))
                     || (mode == "disconnect" && keys.Count != 0))
                     return Results.BadRequest();
                 string status = summaries.Configure(mode, keys.Count == 1 ? keys[0] : null);

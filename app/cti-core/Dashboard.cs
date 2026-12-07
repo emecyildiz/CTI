@@ -288,9 +288,9 @@ internal static class Dashboard
         if (configurable)
         {
             AppendAiForm("connect");
-            html.Append("""
+            html.Append($"""
                 <div class="brand-field"><label for="ai-key">Gemini API anahtarı</label>
-                <input id="ai-key" name="apiKey" type="password" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="ai-key-help" required>
+                <input id="ai-key" name="apiKey" type="password" maxlength="{GeminiSettings.MaximumApiKeyLength}" autocomplete="off" spellcheck="false" aria-describedby="ai-key-help" required>
                 <p id="ai-key-help">Anahtar diske yazılmaz.</p></div>
                 <div class="settings-actions">
                 """);

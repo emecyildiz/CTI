@@ -10,6 +10,7 @@ namespace CtiCore;
 internal sealed class GeminiSettings
 {
     internal const string DefaultModel = "gemini-3.5-flash-lite";
+    internal const int MaximumApiKeyLength = 256;
     private static readonly Regex ModelId = new(@"\Agemini-[a-z0-9]+(?:[.-][a-z0-9]+)*\z", RegexOptions.NonBacktracking);
 
     private GeminiSettings(string apiKey, string model) => (ApiKey, Model) = (apiKey, model);
@@ -20,8 +21,11 @@ internal sealed class GeminiSettings
     {
         apiKey = apiKey?.Trim();
         model = string.IsNullOrWhiteSpace(model) ? DefaultModel : model.Trim();
-        return apiKey is { Length: > 0 and <= 256 }
-            && apiKey.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
+        // Google AI Studio authorization keys include a literal AQ. prefix.
+        // Only that separator is allowed; the opaque value still excludes whitespace and header delimiters.
+        string? payload = apiKey?.StartsWith("AQ.", StringComparison.Ordinal) == true ? apiKey[3..] : apiKey;
+        return apiKey is { Length: > 0 and <= MaximumApiKeyLength } && payload is { Length: > 0 }
+            && payload.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
             && model.Length <= 80 && ModelId.IsMatch(model) ? new(apiKey, model) : null;
     }
 }
