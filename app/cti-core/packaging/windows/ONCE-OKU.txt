@@ -22,6 +22,9 @@ sonra bu dosyaları kaldırmak veritabanını silmez. Kişisel sunucuya bağlanm
 Gemini isteğe bağlıdır. Anahtar verilmedikçe AI kapalıdır. Varsayılan olarak
 yeni haber toplama ve özetleme için kendiliğinden dış istek gönderilmez;
 elle haber toplama veya kaynak bazında otomatik toplamayı açmak gerekir.
+Ayarlar > Türkçe AI özeti bölümünde Gemini anahtarını bu oturum için
+girebilirsin. Anahtar diske kaydedilmez; CTI kapanınca unutulur. Ayarı
+yapmak Gemini çağrısı başlatmaz. Yalnız haberin özet düğmesi istek gönderir.
 
 Haberler sayfa başına en fazla 12 gösterilir. Alt kısımdaki sayfa
 numaralarıyla geçiş yapabilirsin; arama ve kaynak filtren korunur.

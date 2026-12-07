@@ -111,7 +111,7 @@ internal static class SummaryTests
             }
             finally { await app.StopAsync(); }
         }
-        await using (var app = CoreApp.Create(options, feed))
+        await using (var app = CoreApp.Create(options, feed, sessionTransport: provider))
         {
             await app.StartAsync();
             try
@@ -121,10 +121,44 @@ internal static class SummaryTests
                 Check(!page.Contains("action=\"/summary\"") && page.Contains("&lt;script&gt;test&lt;/script&gt;")
                     && Is(await Post(browser, Token(page), Other), "disabled") && api == 4,
                     "Disabling AI hides the controls but preserves previously saved summaries and never calls Gemini.");
+                string settingsPage = await browser.GetStringAsync("/?view=settings");
+                string formToken = Token(settingsPage);
+                Check(settingsPage.Contains("type=\"password\"") && !settingsPage.Contains(FakeKey),
+                    "The optional key field starts blank.");
+                Check((await Configure(browser, formToken, "connect", FakeKey, "https://example.test")).Status == 400
+                    && (await Configure(browser, "bad-token", "connect", FakeKey)).Status == 400,
+                    "Settings require the same origin and antiforgery token.");
+                var configured = await Configure(browser, formToken, "connect", FakeKey);
+                Check(configured.Status == 303 && configured.Location!.Contains("ai-settings=configured")
+                    && !configured.Location.Contains(FakeKey) && api == 4,
+                    "Setting up the session does not call the provider or return the key.");
+                Check((await Configure(browser, formToken, "connect", "bad key")).Location!.Contains("ai-settings=invalid"),
+                    "An invalid replacement does not clear the previous key.");
+                Check(!(await browser.GetStringAsync("/?view=settings")).Contains(FakeKey)
+                    && (await browser.GetStringAsync("/")).Contains("action=\"/summary\"")
+                    && Is(await Post(browser, formToken, Other), "key") && api == 5,
+                    "Only explicit summary generation uses the stored session key.");
+                Check((await Configure(browser, formToken, "disconnect")).Location!.Contains("ai-settings=disconnected")
+                    && Is(await Post(browser, formToken, Other), "disabled") && api == 5,
+                    "Disconnect disables future summary requests immediately.");
+                await Configure(browser, formToken, "connect", FakeKey);
             }
             finally { await app.StopAsync(); }
         }
-        Console.WriteLine("PASS: opt-in Gemini summaries, RSS isolation, restricted payload, CSRF, caching, failure handling, and AI-off restart (mock provider only).");
+        await using (var app = CoreApp.Create(options, feed, sessionTransport: provider))
+        {
+            await app.StartAsync();
+            try
+            {
+                using var browser = Browser(app.Urls.Single());
+                string page = await browser.GetStringAsync("/");
+                Check(!page.Contains("action=\"/summary\"") && page.Contains("&lt;script&gt;test&lt;/script&gt;")
+                    && Is(await Post(browser, Token(page), Other), "disabled") && api == 5,
+                    "Restart forgets the session key but preserves completed summaries.");
+            }
+            finally { await app.StopAsync(); }
+        }
+        Console.WriteLine("PASS: opt-in Gemini summaries, RSS isolation, restricted payload, CSRF, caching, failure handling, and session settings (mock provider only).");
     }
 
     private static HttpClient Browser(string address) =>
@@ -147,6 +181,20 @@ internal static class SummaryTests
                 ["article"] = url, ["__RequestVerificationToken"] = token, ["q"] = search,
                 ["excerpt"] = "client-spoof"
             })
+        };
+        request.Headers.Add("Origin", origin ?? browser.BaseAddress!.GetLeftPart(UriPartial.Authority));
+        using var response = await browser.SendAsync(request);
+        return ((int)response.StatusCode, response.Headers.Location?.OriginalString);
+    }
+
+    private static async Task<(int Status, string? Location)> Configure(HttpClient browser, string token, string mode,
+        string? key = null, string? origin = null)
+    {
+        var fields = new Dictionary<string, string> { ["mode"] = mode, ["__RequestVerificationToken"] = token };
+        if (key is not null) fields["apiKey"] = key;
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/settings/ai")
+        {
+            Content = new FormUrlEncodedContent(fields)
         };
         request.Headers.Add("Origin", origin ?? browser.BaseAddress!.GetLeftPart(UriPartial.Authority));
         using var response = await browser.SendAsync(request);

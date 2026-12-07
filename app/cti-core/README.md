@@ -98,8 +98,15 @@ dates are left unchanged.
 
 ## Optional Turkish summary with Gemini
 
-By default there are no AI calls. To opt in, set `CTI_GEMINI_API_KEY` in the
-app's environment and restart it. For example, from PowerShell 7:
+By default there are no AI calls. Open **Ayarlar → Türkçe AI özeti** and
+enter a Gemini API key to enable summaries for the current CTI process.
+CTI does not persist the key; restarting CTI clears this session setting.
+Saving the key does not test it or call Google. Disconnecting prevents
+new requests without deleting summaries; it does not cancel an ongoing request.
+
+For advanced startup configuration, set `CTI_GEMINI_API_KEY` in the app's
+environment and restart it. A valid environment setting takes precedence and
+cannot be changed from the settings page. For example, from PowerShell 7:
 
 ```powershell
 $env:CTI_GEMINI_API_KEY = Read-Host -MaskInput 'Gemini API key'

@@ -120,8 +120,10 @@ try {
     }
     $settingsPage = Invoke-WebRequest -Uri "http://127.0.0.1:$port/?view=settings" -UseBasicParsing -NoProxy -TimeoutSec 5
     if ($settingsPage.StatusCode -ne 200 -or $settingsPage.Content -notmatch 'id="settings-view">' -or
-        $settingsPage.Content -notmatch 'action="/settings/appearance"') {
-        throw 'The packaged appearance settings did not open.'
+        $settingsPage.Content -notmatch 'action="/settings/appearance"' -or
+        $settingsPage.Content -notmatch 'action="/settings/ai"' -or
+        $settingsPage.Content -notmatch 'name="apiKey" type="password"') {
+        throw 'The packaged appearance or session AI settings did not open.'
     }
 
     New-Item -ItemType Directory -Path $destination -Force | Out-Null

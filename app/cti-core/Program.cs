@@ -24,9 +24,9 @@ using var transport = FeedClient.CreateTransport();
 using var http = new HttpClient(transport);
 var gemini = GeminiSettings.Read(Environment.GetEnvironmentVariable("CTI_GEMINI_API_KEY"),
     Environment.GetEnvironmentVariable("CTI_GEMINI_MODEL"));
-using var aiHttp = gemini is null ? null : new HttpClient(FeedClient.CreateTransport());
+using var aiHttp = new HttpClient(FeedClient.CreateTransport());
 await using var app = CoreApp.Create(settings, http,
-    summaryClient: gemini is not null && aiHttp is not null ? new GeminiSummaryClient(aiHttp, gemini) : null);
+    summaryClient: gemini is not null ? new GeminiSummaryClient(aiHttp, gemini) : null, sessionTransport: aiHttp);
 if (settings.OpenBrowser)
 {
     app.Lifetime.ApplicationStarted.Register(() =>
@@ -91,7 +91,8 @@ namespace CtiCore
     internal static class CoreApp
     {
         public static WebApplication Create(CoreOptions options, HttpClient publisher,
-            TimeProvider? clock = null, TimeSpan? pollInterval = null, GeminiSummaryClient? summaryClient = null)
+            TimeProvider? clock = null, TimeSpan? pollInterval = null, GeminiSummaryClient? summaryClient = null,
+            HttpClient? sessionTransport = null)
         {
             var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [] });
             // Search terms belong to the local UI, not routine request-start logs.
@@ -116,7 +117,7 @@ namespace CtiCore
             builder.Services.AddSingleton(clock ?? TimeProvider.System);
             builder.Services.AddSingleton<CollectionCoordinator>();
             builder.Services.AddSingleton(sp => new SummaryCoordinator(sp.GetRequiredService<ArticleStore>(),
-                summaryClient, sp.GetRequiredService<TimeProvider>()));
+                summaryClient, sp.GetRequiredService<TimeProvider>(), sessionTransport));
             builder.Services.AddHostedService(sp => new AutomaticCollector(
                 sp.GetRequiredService<CollectionCoordinator>(), pollInterval ?? TimeSpan.FromMinutes(1)));
             var app = builder.Build();
@@ -183,8 +184,17 @@ namespace CtiCore
                         "failed" => "Gemini’den kullanılabilir bir özet alınamadı. Haber kaydı değişmedi.",
                         _ => null
                     };
+                    var aiSettingsMessage = values["ai-settings"].ToString() switch
+                    {
+                        "configured" => "Anahtar bu oturum için ayarlandı. Google’a henüz istek gönderilmedi.",
+                        "disconnected" => "Bu oturumda AI kapatıldı. Önceki özetlerin duruyor.",
+                        "invalid" => "API anahtarının biçimi geçersiz. Önceki ayar değişmedi.",
+                        "external" => "Bu bağlantı Ayarlar’dan değiştirilemiyor.",
+                        _ => null
+                    };
                     return Results.Content(Dashboard.Render(store.ReadNews(query), sources, token, notice, message, query,
-                        summaries.Enabled, summaryMessage, view, store.ReadAppearance(), appearanceMessage),
+                        summaries.Enabled, summaryMessage, view, store.ReadAppearance(), appearanceMessage,
+                        summaries.CanConfigure, aiSettingsMessage),
                         "text/html; charset=utf-8");
                 }
                 catch (SqliteException)
@@ -242,6 +252,22 @@ namespace CtiCore
                 }
                 KeyValuePair<string, string?>[] notice = [new("view", "settings"), new("appearance", status)];
                 ctx.Response.Headers.Location = "/" + QueryString.Create(notice.Concat(query.Parameters())) + "#settings-heading";
+                return Results.StatusCode(StatusCodes.Status303SeeOther);
+            });
+            app.MapPost("/settings/ai", async (HttpContext ctx, IAntiforgery antiforgery, SummaryCoordinator summaries) =>
+            {
+                var form = await ReadProtectedForm(ctx, antiforgery);
+                if (form is null || form["mode"].Count != 1 || form["mode"][0] is not ("connect" or "disconnect")
+                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], out var query))
+                    return Results.BadRequest();
+                var mode = form["mode"][0]!;
+                var keys = form["apiKey"];
+                if ((mode == "connect" && (keys.Count != 1 || keys[0] is not { Length: <= 256 }))
+                    || (mode == "disconnect" && keys.Count != 0))
+                    return Results.BadRequest();
+                string status = summaries.Configure(mode, keys.Count == 1 ? keys[0] : null);
+                KeyValuePair<string, string?>[] notice = [new("view", "settings"), new("ai-settings", status)];
+                ctx.Response.Headers.Location = "/" + QueryString.Create(notice.Concat(query.Parameters())) + "#ai-settings-heading";
                 return Results.StatusCode(StatusCodes.Status303SeeOther);
             });
             app.MapPost("/summary", async (HttpContext ctx, IAntiforgery antiforgery, SummaryCoordinator summaries) =>

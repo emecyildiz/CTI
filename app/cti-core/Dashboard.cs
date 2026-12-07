@@ -12,7 +12,8 @@ internal static class Dashboard
 
     internal static string Render(NewsPage news, IReadOnlyList<(FeedSource Source, SourceState State)> sources,
         AntiforgeryTokenSet token, FeedSource? notice, string? message, NewsQuery query, bool aiEnabled, string? summaryMessage,
-        string view, AppearanceSettings appearance, string? appearanceMessage)
+        string view, AppearanceSettings appearance, string? appearanceMessage,
+        bool aiConfigurable = false, string? aiSettingsMessage = null)
     {
         static string Time(DateTimeOffset value) => $"""
             <time datetime="{value.ToString("O", CultureInfo.InvariantCulture)}">{value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} UTC</time>
@@ -110,6 +111,7 @@ internal static class Dashboard
         }
         html.Append("</div></section></div>");
         AppendAppearance(html, token, query, view, appearance, appearanceMessage);
+        if (view == "settings") AppendAiSettings(html, token, query, aiEnabled, aiConfigurable, aiSettingsMessage);
         return html.Append("</main></div></body></html>").ToString();
     }
 
@@ -234,7 +236,7 @@ internal static class Dashboard
         html.Append($"""
             <div id="settings-view"{HiddenUnless(view, "settings")}>
             <header class="hero"><p class="eyebrow">03 / Tercihler</p><h1 id="settings-heading" tabindex="-1">Ayarlar</h1>
-            <p class="intro">CTI başlığının altındaki yazıyı kişiselleştir.</p></header>
+            <p class="intro">Görünümü ve isteğe bağlı Türkçe özeti yönet.</p></header>
             <section class="board settings-board" aria-labelledby="appearance-heading">
             <div class="settings-section"><h2 id="appearance-heading">Menü alt yazısı</h2>
             <p>CTI başlığı kalır. Altındaki yazıyı değiştirebilir veya gizleyebilirsin.</p></div>
@@ -262,6 +264,50 @@ internal static class Dashboard
             ?? throw new InvalidOperationException("The dashboard stylesheet is missing.");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
+    }
+
+    private static void AppendAiSettings(StringBuilder html, AntiforgeryTokenSet token, NewsQuery query,
+        bool enabled, bool configurable, string? message)
+    {
+        html.Append("""
+            <section class="board settings-board" aria-labelledby="ai-settings-heading">
+            <div class="settings-section"><h2 id="ai-settings-heading" tabindex="-1">Türkçe AI özeti</h2>
+            <p>İsteğe bağlıdır. Yalnız bir haberde özet düğmesine bastığında başlığı ve RSS açıklaması Gemini’ye gönderilir; kota veya ücret uygulanabilir.</p>
+            </div>
+            """);
+        if (!configurable)
+            html.Append(enabled ? "<p>Gemini başlangıç ayarlarından bağlı.</p>" : "<p>Gemini kapalı.</p>");
+        else
+        {
+            html.Append(enabled ? "<p>Gemini bu oturumda açık.</p>" : "<p>Gemini kapalı.</p>");
+            html.Append("<p id=\"ai-key-help\">Anahtar diske yazılmaz. CTI kapanınca yeniden girmen gerekir.</p>");
+            AppendAiForm("connect");
+            html.Append("""
+                <div class="brand-field"><label for="ai-key">Gemini API anahtarı</label>
+                <input id="ai-key" name="apiKey" type="password" maxlength="256" autocomplete="off" spellcheck="false" aria-describedby="ai-key-help" required></div>
+                """);
+            html.Append(enabled ? "<button type=\"submit\" class=\"action\">Anahtarı değiştir</button></form>"
+                : "<button type=\"submit\" class=\"action action--primary\">Bu oturum için etkinleştir</button></form>");
+            if (enabled)
+            {
+                AppendAiForm("disconnect");
+                html.Append("<button type=\"submit\" class=\"action\">AI özetini kapat</button></form>");
+            }
+        }
+        if (message is not null)
+            html.Append($"<p class=\"settings-status\" role=\"status\">{Escape(message)}</p>");
+        html.Append("</section>");
+
+        void AppendAiForm(string mode)
+        {
+            html.Append($"""
+                <form class="settings-form" method="post" action="/settings/ai">
+                <input type="hidden" name="{Escape(token.FormFieldName)}" value="{Escape(token.RequestToken)}">
+                <input type="hidden" name="mode" value="{mode}">
+                """);
+            foreach (var field in query.Parameters())
+                html.Append($"<input type=\"hidden\" name=\"{Escape(field.Key)}\" value=\"{Escape(field.Value)}\">");
+        }
     }
 
     internal static string ArticleAnchor(string url) =>

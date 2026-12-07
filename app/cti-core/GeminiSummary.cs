@@ -101,17 +101,34 @@ internal sealed class GeminiSummaryClient(HttpClient http, GeminiSettings settin
     }
 }
 
-internal sealed class SummaryCoordinator(ArticleStore store, GeminiSummaryClient? client, TimeProvider clock)
+internal sealed class SummaryCoordinator(ArticleStore store, GeminiSummaryClient? startupClient, TimeProvider clock,
+    HttpClient? sessionTransport = null)
 {
     private int running;
-    internal bool Enabled => client is not null;
+    private GeminiSummaryClient? sessionClient;
+    internal bool CanConfigure => startupClient is null && sessionTransport is not null;
+    internal bool Enabled => startupClient is not null || Volatile.Read(ref sessionClient) is not null;
+
+    internal string Configure(string mode, string? key)
+    {
+        if (!CanConfigure) return "external";
+        if (mode == "disconnect")
+        {
+            Volatile.Write(ref sessionClient, null);
+            return "disconnected";
+        }
+        if (GeminiSettings.Read(key, null) is not { } settings) return "invalid";
+        Volatile.Write(ref sessionClient, new GeminiSummaryClient(sessionTransport!, settings));
+        return "configured";
+    }
 
     internal async Task<string> Create(string url, CancellationToken ct)
     {
-        if (client is null) return "disabled";
         if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return "busy";
         try
         {
+            var client = startupClient ?? Volatile.Read(ref sessionClient);
+            if (client is null) return "disabled";
             var input = store.ReadSummaryInput(url);
             if (input?.HasSummary == true) return "saved";
             if (input?.Excerpt is not { Length: > 0 and <= FeedExcerpt.MaximumLength }

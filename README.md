@@ -29,7 +29,8 @@ Do not delete that data directory just to update the executable.
 - A responsive sidebar interface with local appearance settings: change or hide
   the subtitle below CTI, or restore the default **Emecworks**.
 - Optional, user-triggered Turkish Gemini summaries of the saved RSS excerpt.
-  AI is off unless you explicitly supply an API key.
+  AI is off unless you explicitly supply an API key. Use **Ayarlar → Türkçe
+  AI özeti** to enable it for the current session without saving the key to disk.
 
 This preview binds only to this computer's loopback address. It has no multi-user
 authentication and must not be exposed to the public Internet. It does not read,
