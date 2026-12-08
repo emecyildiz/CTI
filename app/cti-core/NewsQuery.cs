@@ -3,6 +3,24 @@ using Microsoft.Extensions.Primitives;
 
 namespace CtiCore;
 
+internal sealed record CategoryInfo(NewsCategory Category, string Slug, string Label);
+
+internal static class NewsCategories
+{
+    internal static readonly IReadOnlyList<CategoryInfo> All = Array.AsReadOnly(new CategoryInfo[]
+    {
+        new(NewsCategory.Security, "security", "Güvenlik"),
+        new(NewsCategory.Technology, "technology", "Teknoloji"),
+        new(NewsCategory.ArtificialIntelligence, "ai", "Yapay Zekâ"),
+        new(NewsCategory.Software, "software", "Yazılım"),
+        new(NewsCategory.Science, "science", "Bilim"),
+        new(NewsCategory.Gaming, "gaming", "Oyun"),
+        new(NewsCategory.Hardware, "hardware", "Donanım")
+    });
+
+    internal static CategoryInfo Get(NewsCategory category) => All.First(info => info.Category == category);
+}
+
 internal sealed record NewsQuery(FeedSource? Source, string Title, int Page, NewsCategory Category = NewsCategory.Security)
 {
     public const int PageSize = 12;
@@ -18,9 +36,8 @@ internal sealed record NewsQuery(FeedSource? Source, string Title, int Page, New
         var category = source?.Category ?? NewsCategory.Security;
         if (categories.Count == 1)
         {
-            if (categories[0] == "technology") category = NewsCategory.Technology;
-            else if (categories[0] == "security") category = NewsCategory.Security;
-            else return false;
+            if (NewsCategories.All.FirstOrDefault(info => info.Slug == categories[0]) is not { } chosen) return false;
+            category = chosen.Category;
             if (source is not null && source.Category != category) return false;
         }
 
@@ -37,7 +54,7 @@ internal sealed record NewsQuery(FeedSource? Source, string Title, int Page, New
 
     public IEnumerable<KeyValuePair<string, string?>> Parameters()
     {
-        if (Category == NewsCategory.Technology) yield return new("category", "technology");
+        if (Category != NewsCategory.Security) yield return new("category", NewsCategories.Get(Category).Slug);
         if (Source is not null) yield return new("filter", Source.Id);
         if (Title.Length != 0) yield return new("q", Title);
         if (Page > 1) yield return new("page", Page.ToString(CultureInfo.InvariantCulture));

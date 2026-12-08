@@ -18,7 +18,7 @@ internal static class Dashboard
         static string Time(DateTimeOffset value) => $"""
             <time datetime="{value.ToString("O", CultureInfo.InvariantCulture)}">{value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} UTC</time>
             """;
-        string topic = query.Category == NewsCategory.Technology ? "Teknoloji" : "Güvenlik";
+        string topic = NewsCategories.Get(query.Category).Label;
         var html = new StringBuilder($"""
             <!doctype html>
             <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -136,8 +136,8 @@ internal static class Dashboard
             """);
         if (query.Source is { } filter)
             html.Append($"<input type=\"hidden\" name=\"filter\" value=\"{Escape(filter.Id)}\">");
-        if (query.Category == NewsCategory.Technology)
-            html.Append("<input type=\"hidden\" name=\"category\" value=\"technology\">");
+        if (query.Category != NewsCategory.Security)
+            html.Append($"<input type=\"hidden\" name=\"category\" value=\"{Escape(NewsCategories.Get(query.Category).Slug)}\">");
         html.Append($"""
             <input type="search" id="title-search" aria-label="Haber başlığında ara" placeholder="Haber başlığında ara…" name="q" value="{Escape(query.Title)}" maxlength="{NewsQuery.MaxTitleLength}">
             <button class="action action--primary search-submit" type="submit">Ara</button>
@@ -237,7 +237,7 @@ internal static class Dashboard
     private static void AppendTopics(StringBuilder html, NewsQuery query, string view)
     {
         html.Append("<nav class=\"topic-tabs chips\" aria-label=\"Haber kategorisi\">");
-        foreach (var (category, label) in new[] { (NewsCategory.Security, "Güvenlik"), (NewsCategory.Technology, "Teknoloji") })
+        foreach (var (category, _, label) in NewsCategories.All)
         {
             var next = query with { Category = category, Source = null, Page = 1 };
             var selected = category == query.Category ? " aria-current=\"page\"" : "";

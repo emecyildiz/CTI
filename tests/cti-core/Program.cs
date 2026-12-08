@@ -574,13 +574,47 @@ try
         finally { releaseWave.TrySetResult(); }
         await WaitUntil(() => Task.FromResult(FeedSource.Catalog.All(source => waveStore.ReadSource(source).LastAttemptSucceeded == true)),
             "Every due source in both catalogs is eventually checked");
-        Require(waveRequests == 10 && excess == 0, "The automatic wave stays within the two-request limit across categories.");
+        Require(waveRequests == 35 && excess == 0, "The automatic wave stays within the two-request limit across categories.");
         await app.StopAsync();
     }
-    Console.WriteLine("PASS: two five-source catalogs, independent publisher link formats, and bounded automatic concurrency.");
+    Console.WriteLine("PASS: seven five-source catalogs, independent publisher link formats, and bounded automatic concurrency.");
 
     KeyValuePair<string, string>[] technology = [new("category", "technology")];
     var techSources = FeedSource.Catalog.Where(s => s.Category == NewsCategory.Technology).ToArray();
+    Require(NewsCategories.All.Count == 7 && NewsCategories.All.All(info =>
+        FeedSource.Catalog.Count(source => source.Category == info.Category) == 5)
+        && FeedSource.Catalog.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == 35
+        && FeedSource.Catalog.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() == 35,
+        "Each of the seven categories has five unique source identities.");
+    var gameFixtures = new Dictionary<string, string>
+    {
+        ["gematsu"] = "https://www.gematsu.com/2026/12/example-game-news",
+        ["gamesindustry-biz"] = "https://www.gamesindustry.biz/example-game-news",
+        ["siliconera"] = "https://www.siliconera.com/example-game-news/",
+        ["playstation-blog"] = "https://blog.playstation.com/2026/12/08/example-game-news/",
+        ["indie-games-plus"] = "https://indiegamesplus.com/example-game-news/"
+    };
+    foreach (var source in FeedSource.Catalog.Where(s => s.Category == NewsCategory.Gaming))
+    {
+        string link = gameFixtures[source.Id];
+        using var fakeGame = new HttpClient(new Stub((request, _) =>
+        {
+            Require(request.RequestUri == source.FeedUri, "Gaming refresh uses only the fixed RSS endpoint.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"""
+                    <rss><channel>
+                    <item><title>Gaming fixture</title><link>{link}</link></item>
+                    <item><title>Foreign host</title><link>https://example.test/example-game-news</link></item>
+                    </channel></rss>
+                    """)
+            });
+        }));
+        var articles = await new FeedClient(fakeGame).Read(source, CancellationToken.None);
+        Require(articles.Count == 1 && articles[0].Url == link && articles[0].Source == source.Name
+            && source.CanonicalLink(source.FeedUri.AbsoluteUri) is null, "Each gaming source accepts only its reviewed article links.");
+    }
+    Console.WriteLine("PASS: five gaming feed fixtures and article URL boundaries.");
     string[] samplePaths = ["/gadgets/2026/12/sample-device/", "/review/sample-device/", "/12345/sample-device/",
         "/2026/12/07/sample-device/", "/2026/12/07/sample-device/"];
     var techOptions = new CoreOptions(0, Path.Combine(temp.FullName, "technology"));
@@ -613,6 +647,35 @@ try
         Require(techSources.Length == 5 && techSources.All(s => initial.Contains($"id=\"source-{s.Id}\"")
             && techStore.ReadSource(s) is { Enabled: false, Automatic: false })
             && !initial.Contains("id=\"source-microsoft-security\"") && techCalls == 0, "Technology has five independent opt-in sources.");
+        foreach (var info in NewsCategories.All.Where(info => info.Category is not (NewsCategory.Security or NewsCategory.Technology)))
+        {
+            var sourcesPage = await browser.GetStringAsync("/?view=sources&category=" + info.Slug);
+            var ownSources = FeedSource.Catalog.Where(s => s.Category == info.Category).ToArray();
+            Require(ownSources.All(source => !source.EnabledByDefault && sourcesPage.Contains($"id=\"source-{source.Id}\"")
+                && techStore.ReadSource(source) is { Enabled: false, Automatic: false })
+                && !sourcesPage.Contains("id=\"source-microsoft-security\""),
+                "Each new category exposes only its own disabled-by-default sources.");
+            var selected = ownSources[0];
+            var good = selected.Category switch
+            {
+                NewsCategory.ArtificialIntelligence => "https://openai.com/index/demo-ai-news/",
+                NewsCategory.Software => "https://devblogs.microsoft.com/dotnet/demo-software-news/",
+                NewsCategory.Science => "https://www.sciencedaily.com/releases/2026/12/261203012508.htm",
+                NewsCategory.Gaming => "https://www.gematsu.com/2026/12/demo-gaming-news",
+                _ => "https://www.tomshardware.com/pc-components/cpus/demo-hardware-news/"
+            };
+            string canonical = selected.CanonicalLink(good) ?? throw new InvalidOperationException("Category fixture link did not match.");
+            Require(selected.CanonicalLink("https://example.test" + new Uri(good).AbsolutePath) is null,
+                "New sources reject a different publisher host.");
+            techStore.SetCollectionPolicy(selected, enabled: true, automatic: false);
+            Require(techStore.RecordCollection(selected, techStore.ReadSource(selected).Revision, false, day,
+                [new Article(canonical, selected.Name, "Demo " + info.Slug, day)]) == 1,
+                "The new source can store an article without changing other categories.");
+            var categoryNews = await browser.GetStringAsync("/?category=" + info.Slug + "&q=Demo");
+            Require(categoryNews.Contains("Demo " + info.Slug) && !categoryNews.Contains("Security example")
+                && categoryNews.Contains($"name=\"category\" value=\"{info.Slug}\""),
+                "The news and search retain the active new category.");
+        }
         foreach (var url in new[] { "/?category=unknown", "/?category=security&category=technology",
                      "/?category=technology&filter=microsoft-security" })
         {
@@ -650,7 +713,11 @@ try
 
     await SummaryTests.Run(temp.FullName);
 
-    if (args is ["--live-feed"] or ["--live-technology"])
+    var liveCategory = args is ["--live-category", var categorySlug]
+        ? NewsCategories.All.FirstOrDefault(info => info.Slug == categorySlug) : null;
+    if (args.Length != 0 && liveCategory is null && args is not (["--live-feed"] or ["--live-technology"] or ["--live-new-categories"]))
+        throw new ArgumentException("Use --live-feed, --live-technology, --live-new-categories or --live-category SLUG.");
+    if (args.Length != 0)
     {
         using var publisher = new HttpClient(FeedClient.CreateTransport());
         await using var live = CoreApp.Create(new CoreOptions(0, Path.Combine(temp.FullName, "live")), publisher);
@@ -659,9 +726,17 @@ try
         var token = Token(await browser.GetStringAsync("/"));
         var store = new ArticleStore(Path.Combine(temp.FullName, "live"));
         int totalExcerpts = 0;
-        foreach (var source in FeedSource.Catalog.Where(s => args[0] != "--live-technology" || s.Category == NewsCategory.Technology))
+        int failures = 0;
+        foreach (var source in FeedSource.Catalog.Where(s => args[0] switch
         {
-            KeyValuePair<string, string>[] fields = source.Category == NewsCategory.Technology ? technology : [];
+            "--live-technology" => s.Category == NewsCategory.Technology,
+            "--live-new-categories" => s.Category is not (NewsCategory.Security or NewsCategory.Technology),
+            "--live-category" => s.Category == liveCategory!.Category,
+            _ => true
+        }))
+        {
+            KeyValuePair<string, string>[] fields = source.Category == NewsCategory.Security
+                ? [] : [new("category", NewsCategories.Get(source.Category).Slug)];
             if (!source.EnabledByDefault)
                 Require((await Submit(browser, token, source: source.Id, path: "/settings/source",
                     fields: [..fields, new("enabled", "on")])).Redirect?.Contains("status=saved") == true,
@@ -671,13 +746,18 @@ try
             var n = articles.Count;
             var excerpts = articles.Count(article => article.Excerpt is not null);
             totalExcerpts += excerpts;
-            Require(result.Status == 303 && n > 0 && int.TryParse(
-                    Regex.Match(result.Redirect ?? "", @"[?&]status=([0-9]+)").Groups[1].Value, out var added) && added >= n,
-                "The real publisher feed loads and stores articles: " + source.Id);
+            if (result.Status != 303 || n == 0 || !int.TryParse(
+                Regex.Match(result.Redirect ?? "", @"[?&]status=([0-9]+)").Groups[1].Value, out var added) || added < n)
+            {
+                failures++;
+                Console.WriteLine($"FAIL: {source.Id} RSS returned {result.Status}, {result.Redirect}; {n} saved in the first page.");
+                continue;
+            }
             Require(articles.All(article => article.Excerpt is null || article.Excerpt.Length <= FeedExcerpt.MaximumLength),
                 "Every live excerpt satisfies the display limit.");
-            Console.WriteLine($"PASS: {source.Id} RSS through the actual preview; {n} news records, {excerpts} with a publisher excerpt.");
+            Console.WriteLine($"PASS: {source.Id} RSS through the actual preview; {added} news records, {excerpts} first-page excerpts.");
         }
+        Require(failures == 0, "Every selected live feed returned accepted articles.");
         Require(totalExcerpts > 0, "At least one publisher supplied an excerpt in its RSS feed.");
         await live.StopAsync();
     }

@@ -148,14 +148,34 @@ dotnet run --project tests/cti-core --configuration Release
 dotnet run --project tests/cti-core --configuration Release -- --live-feed
 ```
 
-The two catalogs have five security and five technology sources. Technology
-is opt-in per publisher: Ars Technica Gadgets, WIRED Gear, Engadget, 9to5Mac,
-and 9to5Google. Use the category tabs in **Haberler** or **Kaynakları yönet**.
+Use the category tabs in **Haberler** or **Kaynakları yönet**. Every category
+has five reviewed sources:
+
+| Category | Sources |
+| --- | --- |
+| Security | Microsoft Security Blog, BleepingComputer Security, Krebs on Security, The Hacker News, SecurityWeek |
+| Technology | Ars Technica Gadgets, WIRED Gear, Engadget, 9to5Mac, 9to5Google |
+| Artificial Intelligence | OpenAI News, Google DeepMind, Hugging Face, MIT News AI, MarkTechPost |
+| Software | .NET Blog, JetBrains IntelliJ IDEA, Mozilla Hacks, Stack Overflow Blog, WordPress News |
+| Science | ScienceDaily, Phys.org, BBC Science & Environment, Science News, New Atlas Science |
+| Gaming | Gematsu, GamesIndustry.biz, Siliconera, PlayStation Blog, Indie Games Plus |
+| Hardware | Tom's Hardware PC Components, TechPowerUp, Hackaday, ServeTheHome, Raspberry Pi News |
+
+New sources are off by default and can be enabled one at a time. Selecting a
+category or reading news does not require AI or make a Gemini request.
 Switching category resets the source filter and page number, keeps the title
 search, and does not run collection. RSS refresh, automation and disabled-source
 history are independent per publisher. Older security records and settings keep
 their existing identities. Use `--live-technology` for a one-request-per-source
-check of only the technology catalog, with temporary data and AI disabled.
+check of only the technology catalog, or `--live-new-categories` to check the
+25 AI, Software, Science, Gaming and Hardware sources. Use `--live-category gaming`
+for just one category. Live checks use temporary data with AI disabled and are
+not part of offline CI.
+
+Initial live checks (8 December 2026): the 20 new non-gaming sources returned
+articles. Each Gaming source returned articles in at least one run, but
+GamesIndustry.biz and Indie Games Plus had intermittent HTTPS connection
+failures on the final recheck. The offline Gaming fixtures passed.
 
 The default test suite exercises Gemini with a mock HTTP provider and does
 not require a key. More topic catalogs, Telegram, installer and authenticated

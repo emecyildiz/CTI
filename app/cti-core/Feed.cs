@@ -6,9 +6,9 @@ using System.Xml.Linq;
 
 namespace CtiCore;
 
-internal enum NewsCategory { Security, Technology }
+internal enum NewsCategory { Security, Technology, ArtificialIntelligence, Software, Science, Gaming, Hardware }
 
-internal sealed record FeedSource(string Id, string Name, Uri FeedUri, string ArticlePath,
+internal sealed partial record FeedSource(string Id, string Name, Uri FeedUri, string ArticlePath,
     bool EnabledByDefault, string? OtherNewsPath = null, Regex? ArticleShape = null,
     string? ArticleHost = null, bool DirectoryPermalinks = true, NewsCategory Category = NewsCategory.Security)
 {
@@ -43,7 +43,7 @@ internal sealed record FeedSource(string Id, string Name, Uri FeedUri, string Ar
         new Uri("https://9to5google.com/feed/"), "/", false, ArticleShape: DatedArticle, Category: NewsCategory.Technology);
     internal static readonly IReadOnlyList<FeedSource> Catalog =
         Array.AsReadOnly(new[] { Microsoft, BleepingComputer, Krebs, HackerNews, SecurityWeek,
-            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle });
+            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle }.Concat(AdditionalCatalog()).ToArray());
 
     internal static FeedSource? Find(string? id) => Catalog.FirstOrDefault(source => source.Id == id);
 
@@ -54,6 +54,7 @@ internal sealed record FeedSource(string Id, string Name, Uri FeedUri, string Ar
     public string? CanonicalLink(string text)
     {
         if (PublisherUrl(text) is not { } uri || !IsUnder(uri.AbsolutePath, ArticlePath)
+            || (uri.Host == FeedUri.Host && uri.AbsolutePath.TrimEnd('/') == FeedUri.AbsolutePath.TrimEnd('/'))
             || (ArticleShape is not null && !ArticleShape.IsMatch(uri.AbsolutePath)))
             return null;
         var path = uri.AbsolutePath.TrimEnd('/') + (DirectoryPermalinks ? "/" : "");
@@ -104,7 +105,7 @@ internal sealed class FeedClient(HttpClient http)
         request.Headers.UserAgent.ParseAdd("Emecworks-CTI-Core/0.1");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, budget.Token);
         if (response.StatusCode != HttpStatusCode.OK)
-            throw new HttpRequestException("RSS publisher did not return HTTP 200.");
+            throw new HttpRequestException("RSS publisher did not return HTTP 200.", null, response.StatusCode);
         if (response.Content.Headers.ContentLength > MaximumBytes)
             throw new InvalidDataException("RSS response exceeds the size limit.");
 

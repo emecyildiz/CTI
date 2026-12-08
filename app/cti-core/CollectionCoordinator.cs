@@ -33,7 +33,11 @@ internal sealed class CollectionCoordinator(
             catch (Exception ex) when ((ex is HttpRequestException or InvalidDataException or IOException or XmlException
                 or OperationCanceledException) && !cancellationToken.IsCancellationRequested)
             {
-                logger.LogWarning("RSS source {Source} could not be fetched or parsed ({Type}).", source.Id, ex.GetType().Name);
+                if (ex is HttpRequestException httpError)
+                    logger.LogWarning("RSS source {Source} could not be fetched ({Error}, HTTP status {Status}).",
+                        source.Id, httpError.HttpRequestError, (int?)httpError.StatusCode);
+                else
+                    logger.LogWarning("RSS source {Source} could not be parsed ({Type}).", source.Id, ex.GetType().Name);
                 news = null;
             }
             cancellationToken.ThrowIfCancellationRequested();
