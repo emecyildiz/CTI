@@ -149,7 +149,7 @@ namespace CtiCore
             {
                 var values = ctx.Request.Query;
                 var chosenView = values["view"];
-                if (!NewsQuery.TryRead(values["filter"], values["q"], values["page"], out var query)
+                if (!NewsQuery.TryRead(values["filter"], values["q"], values["page"], values["category"], out var query)
                     || chosenView.Count > 1 || (chosenView.Count == 1 && chosenView[0] is not ("news" or "sources" or "settings")))
                     return Results.BadRequest();
                 foreach (var name in ctx.Request.Cookies.Keys)
@@ -176,7 +176,9 @@ namespace CtiCore
                 try
                 {
                     var notice = FeedSource.Find(ctx.Request.Query["source"].ToString());
-                    var sources = FeedSource.Catalog.Select(source => (source, store.ReadSource(source))).ToArray();
+                    if (notice?.Category != query.Category) notice = null;
+                    var sources = FeedSource.Catalog.Where(source => source.Category == query.Category)
+                        .Select(source => (source, store.ReadSource(source))).ToArray();
                     string view = chosenView.Count == 1 ? chosenView[0]! : notice is not null ? "sources" : "news";
                     var appearanceMessage = values["appearance"].ToString() switch
                     {
@@ -252,7 +254,7 @@ namespace CtiCore
             {
                 var form = await ReadProtectedForm(ctx, antiforgery);
                 if (form is null || form["mode"].Count != 1 || form["mode"][0] is not ("save" or "reset")
-                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], out var query))
+                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], form["category"], out var query))
                     return Results.BadRequest();
 
                 string status = form["mode"][0] == "reset" ? "reset" : "saved";
@@ -278,7 +280,7 @@ namespace CtiCore
             {
                 var form = await ReadProtectedForm(ctx, antiforgery);
                 if (form is null || form["mode"].Count != 1 || form["mode"][0] is not ("connect" or "disconnect")
-                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], out var query))
+                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], form["category"], out var query))
                     return Results.BadRequest();
                 var mode = form["mode"][0]!;
                 var keys = form["apiKey"];
@@ -303,7 +305,7 @@ namespace CtiCore
                 var form = await ReadProtectedForm(ctx, antiforgery);
                 if (form is null || form["article"].Count != 1
                     || form["article"][0] is not { Length: > 0 and <= 2048 } url || url.Any(char.IsControl)
-                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], out var query))
+                    || !NewsQuery.TryRead(form["filter"], form["q"], form["page"], form["category"], out var query))
                     return Results.BadRequest();
                 string status = await summaries.Create(url, ctx.RequestAborted);
                 KeyValuePair<string, string?>[] notice = [new("ai", status)];
@@ -319,7 +321,8 @@ namespace CtiCore
         {
             var form = await ReadProtectedForm(ctx, antiforgery);
             return form is not null && form["source"].Count == 1 && FeedSource.Find(form["source"][0]) is { } source
-                && NewsQuery.TryRead(form["filter"], form["q"], form["page"], out var query) ? (source, form, query) : null;
+                && NewsQuery.TryRead(form["filter"], form["q"], form["page"], form["category"], out var query)
+                && source.Category == query.Category ? (source, form, query) : null;
         }
 
         private static async Task<IFormCollection?> ReadProtectedForm(HttpContext ctx, IAntiforgery antiforgery)

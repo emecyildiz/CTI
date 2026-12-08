@@ -148,9 +148,17 @@ dotnet run --project tests/cti-core --configuration Release
 dotnet run --project tests/cti-core --configuration Release -- --live-feed
 ```
 
-The first security catalog has five reviewed sources. The default test
-suite exercises Gemini with a mock HTTP provider and does not require a
-key. Additional topic catalogs, Telegram, installer and authenticated
+The two catalogs have five security and five technology sources. Technology
+is opt-in per publisher: Ars Technica Gadgets, WIRED Gear, Engadget, 9to5Mac,
+and 9to5Google. Use the category tabs in **Haberler** or **Kaynakları yönet**.
+Switching category resets the source filter and page number, keeps the title
+search, and does not run collection. RSS refresh, automation and disabled-source
+history are independent per publisher. Older security records and settings keep
+their existing identities. Use `--live-technology` for a one-request-per-source
+check of only the technology catalog, with temporary data and AI disabled.
+
+The default test suite exercises Gemini with a mock HTTP provider and does
+not require a key. More topic catalogs, Telegram, installer and authenticated
 server packaging are later work.
 
 On the development branch, **Validate CTI Core preview** runs these

@@ -216,6 +216,16 @@ internal sealed class ArticleStore
             where.Add("a.source = $source");
             cmd.Parameters.AddWithValue("$source", source.Name);
         }
+        else
+        {
+            var names = FeedSource.Catalog.Where(source => source.Category == query.Category).Select((source, index) =>
+            {
+                string parameter = "$publisher" + index;
+                cmd.Parameters.AddWithValue(parameter, source.Name);
+                return parameter;
+            }).ToArray();
+            where.Add("a.source IN (" + string.Join(", ", names) + ")");
+        }
         if (query.Title.Length != 0)
         {
             // Use a literal substring rather than SQL LIKE patterns (% and _ are normal characters).
@@ -244,7 +254,8 @@ internal sealed class ArticleStore
         return new(result, pages);
     }
 
-    public IReadOnlyList<Article> Latest(FeedSource? filter = null) => ReadNews(new(filter, "", 1)).Articles;
+    public IReadOnlyList<Article> Latest(FeedSource? filter = null) =>
+        ReadNews(new(filter, "", 1, filter?.Category ?? NewsCategory.Security)).Articles;
 
     public AppearanceSettings ReadAppearance()
     {

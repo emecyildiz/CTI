@@ -6,9 +6,11 @@ using System.Xml.Linq;
 
 namespace CtiCore;
 
+internal enum NewsCategory { Security, Technology }
+
 internal sealed record FeedSource(string Id, string Name, Uri FeedUri, string ArticlePath,
     bool EnabledByDefault, string? OtherNewsPath = null, Regex? ArticleShape = null,
-    string? ArticleHost = null, bool DirectoryPermalinks = true)
+    string? ArticleHost = null, bool DirectoryPermalinks = true, NewsCategory Category = NewsCategory.Security)
 {
     internal static readonly FeedSource Microsoft = new("microsoft-security", "Microsoft Security Blog",
         new Uri("https://www.microsoft.com/en-us/security/blog/feed/"), "/en-us/security/blog/", true);
@@ -24,8 +26,24 @@ internal sealed record FeedSource(string Id, string Name, Uri FeedUri, string Ar
     internal static readonly FeedSource SecurityWeek = new("securityweek", "SecurityWeek",
         new Uri("https://www.securityweek.com/feed/"), "/", false, ArticleShape:
         PathPattern(@"\A/[a-z0-9]+(?:-[a-z0-9]+)+/?\z"));
+    private static readonly FeedSource Ars = new("ars-gadgets", "Ars Technica · Gadgets",
+        new Uri("https://arstechnica.com/gadgets/feed/"), "/gadgets/", false, OtherNewsPath: "/",
+        ArticleShape: PathPattern(@"\A/gadgets/[0-9]{4}/(?:0[1-9]|1[0-2])/[a-z0-9][a-z0-9-]*/?\z"),
+        Category: NewsCategory.Technology);
+    private static readonly FeedSource Wired = new("wired-gear", "WIRED · Gear",
+        new Uri("https://www.wired.com/feed/category/gear/latest/rss"), "/", false,
+        ArticleShape: PathPattern(@"\A/(?:story|review|gallery)/[a-z0-9][a-z0-9-]*/?\z"), Category: NewsCategory.Technology);
+    private static readonly FeedSource Engadget = new("engadget", "Engadget",
+        new Uri("https://www.engadget.com/rss.xml"), "/", false,
+        ArticleShape: PathPattern(@"\A/[0-9]+/[a-z0-9][a-z0-9-]*/?\z"), Category: NewsCategory.Technology);
+    private static readonly Regex DatedArticle = PathPattern(@"\A/[0-9]{4}/(?:0[1-9]|1[0-2])/(?:0[1-9]|[12][0-9]|3[01])/[a-z0-9][a-z0-9-]*/?\z");
+    private static readonly FeedSource NineToFiveMac = new("9to5mac", "9to5Mac",
+        new Uri("https://9to5mac.com/feed/"), "/", false, ArticleShape: DatedArticle, Category: NewsCategory.Technology);
+    private static readonly FeedSource NineToFiveGoogle = new("9to5google", "9to5Google",
+        new Uri("https://9to5google.com/feed/"), "/", false, ArticleShape: DatedArticle, Category: NewsCategory.Technology);
     internal static readonly IReadOnlyList<FeedSource> Catalog =
-        Array.AsReadOnly(new[] { Microsoft, BleepingComputer, Krebs, HackerNews, SecurityWeek });
+        Array.AsReadOnly(new[] { Microsoft, BleepingComputer, Krebs, HackerNews, SecurityWeek,
+            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle });
 
     internal static FeedSource? Find(string? id) => Catalog.FirstOrDefault(source => source.Id == id);
 

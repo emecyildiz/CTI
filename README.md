@@ -22,7 +22,11 @@ Do not delete that data directory just to update the executable.
 
 ## Included
 
-- Five reviewed security sources, manual collection and opt-in automatic checks.
+- Five reviewed security sources and five technology sources on the development
+  branch. Technology sources start disabled. Manual collection and opt-in
+  automatic checks are independent for each source.
+- Güvenlik / Teknoloji tabs in News and Source management. Existing preview
+  downloads may predate the Technology catalog.
 - Persistent source preferences; disabling a source does not delete its history.
 - Headline search, source filters and numbered pagination, at most 12 news items
   per page. A new search or source filter starts at the first page.

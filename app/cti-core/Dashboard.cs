@@ -18,10 +18,11 @@ internal static class Dashboard
         static string Time(DateTimeOffset value) => $"""
             <time datetime="{value.ToString("O", CultureInfo.InvariantCulture)}">{value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} UTC</time>
             """;
-        var html = new StringBuilder("""
+        string topic = query.Category == NewsCategory.Technology ? "Teknoloji" : "Güvenlik";
+        var html = new StringBuilder($"""
             <!doctype html>
             <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>CTI · Güvenlik haberleri</title><style>
+            <title>CTI · {topic} haberleri</title><style>
             """).Append(Styles).Append("""
             </style></head><body>
             <a class="skip" href="#main-content">İçeriğe geç</a>
@@ -44,19 +45,23 @@ internal static class Dashboard
               <span class="preview">Yerel arşiv</span></div>
             <div id="news-view"{HiddenUnless(view, "news")}>
               <header class="hero hero--news">
-                <div><p class="eyebrow">01 / Haber akışı</p><h1>Güvenlik haberleri</h1><p class="intro">Takip ettiğin güvenlik kaynaklarının haberlerini tek yerde oku.</p></div>
+                <div><p class="eyebrow">01 / Haber akışı</p><h1>{topic} haberleri</h1><p class="intro">Takip ettiğin kaynakların haberlerini tek yerde oku.</p></div>
                 <div class="index-note"><p class="index-kicker">Yerel arşiv</p><p>Haberler bu cihazda saklanır. Filtreler yalnızca listeyi değiştirir.</p></div>
               </header>
             """);
         int enabled = sources.Count(entry => entry.State.Enabled);
+        AppendTopics(html, query, "news");
         AppendArticles(html, news, query, enabled > 0, token, aiEnabled, summaryMessage);
         html.Append($"""
             </div><div id="sources-view"{HiddenUnless(view, "sources")}>
             <header class="hero"><p class="eyebrow">02 / Kaynaklar</p><h1 id="source-heading" tabindex="-1">Haber kaynakları</h1>
             <p class="intro">CTI’nin hangi yayıncılardan yeni haber toplayacağını seç.</p></header>
+            """);
+        AppendTopics(html, query, "sources");
+        html.Append($"""
             <a class="back" href="{Escape(NewsUrl(query))}">← Haberlere dön</a>
             <section class="board" aria-labelledby="source-management-heading">
-            <div class="source-section"><h2 id="source-management-heading">Haber toplama</h2><p>{sources.Count} kaynak · {enabled} açık. İşlem yapmak için bir kaynak seç.</p></div>
+            <div class="source-section"><h2 id="source-management-heading">{topic} kaynakları</h2><p>{sources.Count} kaynak · {enabled} açık. İşlem yapmak için bir kaynak seç.</p></div>
             <p class="source-note">Bir kaynağı kapatırsan daha önce kaydedilen haberler silinmez.</p>
             <div class="source-list">
             """);
@@ -131,6 +136,8 @@ internal static class Dashboard
             """);
         if (query.Source is { } filter)
             html.Append($"<input type=\"hidden\" name=\"filter\" value=\"{Escape(filter.Id)}\">");
+        if (query.Category == NewsCategory.Technology)
+            html.Append("<input type=\"hidden\" name=\"category\" value=\"technology\">");
         html.Append($"""
             <input type="search" id="title-search" aria-label="Haber başlığında ara" placeholder="Haber başlığında ara…" name="q" value="{Escape(query.Title)}" maxlength="{NewsQuery.MaxTitleLength}">
             <button class="action action--primary search-submit" type="submit">Ara</button>
@@ -139,7 +146,7 @@ internal static class Dashboard
             html.Append($"<a class=\"clear\" href=\"{Escape(NewsUrl(query with { Title = "", Page = 1 }))}\">Temizle</a>");
         html.Append("</form></div><nav class=\"filter-set\" aria-label=\"Haberleri kaynağa göre filtrele\"><p>Listede göster</p><div class=\"chips\">");
         AppendFilterLink(html, query, null);
-        foreach (var source in FeedSource.Catalog)
+        foreach (var source in FeedSource.Catalog.Where(source => source.Category == query.Category))
             AppendFilterLink(html, query, source);
         html.Append("</div></nav></div>");
         if (summaryMessage is not null)
@@ -170,7 +177,8 @@ internal static class Dashboard
                 string badge = publisher?.Id switch
                 {
                     "microsoft-security" => "MS", "bleepingcomputer-security" => "BC", "krebs-on-security" => "KS",
-                    "the-hacker-news" => "TH", "securityweek" => "SW", _ => "RSS"
+                    "the-hacker-news" => "TH", "securityweek" => "SW", "ars-gadgets" => "AT",
+                    "wired-gear" => "WI", "engadget" => "EN", "9to5mac" => "9M", "9to5google" => "9G", _ => "RSS"
                 };
                 html.Append($"<li id=\"{ArticleAnchor(item.Url)}\"><article class=\"story\"><span class=\"tile\" aria-hidden=\"true\">{badge}</span><div>");
                 html.Append($"<div class=\"story-meta\"><b>{Escape(item.Source)}</b>{Escape(when)}</div><h3>");
@@ -225,6 +233,18 @@ internal static class Dashboard
     }
 
     private static string NewsUrl(NewsQuery query) => "/" + QueryString.Create(query.Parameters()) + "#articles-heading";
+
+    private static void AppendTopics(StringBuilder html, NewsQuery query, string view)
+    {
+        html.Append("<nav class=\"topic-tabs chips\" aria-label=\"Haber kategorisi\">");
+        foreach (var (category, label) in new[] { (NewsCategory.Security, "Güvenlik"), (NewsCategory.Technology, "Teknoloji") })
+        {
+            var next = query with { Category = category, Source = null, Page = 1 };
+            var selected = category == query.Category ? " aria-current=\"page\"" : "";
+            html.Append($"<a class=\"chip\" href=\"{Escape(ViewUrl(next, view))}\"{selected}>{label}</a>");
+        }
+        html.Append("</nav>");
+    }
     private static string ViewUrl(NewsQuery query, string view) => "/" + QueryString.Create(view == "news"
         ? query.Parameters() : new KeyValuePair<string, string?>[] { new("view", view) }.Concat(query.Parameters()));
 

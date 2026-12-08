@@ -3,18 +3,26 @@ using Microsoft.Extensions.Primitives;
 
 namespace CtiCore;
 
-internal sealed record NewsQuery(FeedSource? Source, string Title, int Page)
+internal sealed record NewsQuery(FeedSource? Source, string Title, int Page, NewsCategory Category = NewsCategory.Security)
 {
     public const int PageSize = 12;
     public const int MaxPage = 10_000;
     public const int MaxTitleLength = 120;
 
-    public static bool TryRead(StringValues filters, StringValues titles, StringValues pages, out NewsQuery query)
+    public static bool TryRead(StringValues filters, StringValues titles, StringValues pages, StringValues categories, out NewsQuery query)
     {
         query = null!;
-        if (filters.Count > 1 || titles.Count > 1 || pages.Count > 1) return false;
+        if (filters.Count > 1 || titles.Count > 1 || pages.Count > 1 || categories.Count > 1) return false;
         var source = filters.Count == 1 ? FeedSource.Find(filters[0]) : null;
         if (filters.Count == 1 && source is null) return false;
+        var category = source?.Category ?? NewsCategory.Security;
+        if (categories.Count == 1)
+        {
+            if (categories[0] == "technology") category = NewsCategory.Technology;
+            else if (categories[0] == "security") category = NewsCategory.Security;
+            else return false;
+            if (source is not null && source.Category != category) return false;
+        }
 
         string title = titles.ToString();
         if (title.Length > MaxTitleLength || title.Any(char.IsControl)) return false;
@@ -23,12 +31,13 @@ internal sealed record NewsQuery(FeedSource? Source, string Title, int Page)
             || page is < 1 or > MaxPage))
             return false;
 
-        query = new(source, title.Trim(), page);
+        query = new(source, title.Trim(), page, category);
         return true;
     }
 
     public IEnumerable<KeyValuePair<string, string?>> Parameters()
     {
+        if (Category == NewsCategory.Technology) yield return new("category", "technology");
         if (Source is not null) yield return new("filter", Source.Id);
         if (Title.Length != 0) yield return new("q", Title);
         if (Page > 1) yield return new("page", Page.ToString(CultureInfo.InvariantCulture));

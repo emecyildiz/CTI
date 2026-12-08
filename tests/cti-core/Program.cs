@@ -573,15 +573,84 @@ try
         }
         finally { releaseWave.TrySetResult(); }
         await WaitUntil(() => Task.FromResult(FeedSource.Catalog.All(source => waveStore.ReadSource(source).LastAttemptSucceeded == true)),
-            "Every due source in the five-source catalog is eventually checked");
-        Require(waveRequests == 5 && excess == 0, "A five-source automatic wave stays within the two-request limit.");
+            "Every due source in both catalogs is eventually checked");
+        Require(waveRequests == 10 && excess == 0, "The automatic wave stays within the two-request limit across categories.");
         await app.StopAsync();
     }
-    Console.WriteLine("PASS: compact five-source catalog, independent publisher link formats, and bounded automatic concurrency.");
+    Console.WriteLine("PASS: two five-source catalogs, independent publisher link formats, and bounded automatic concurrency.");
+
+    KeyValuePair<string, string>[] technology = [new("category", "technology")];
+    var techSources = FeedSource.Catalog.Where(s => s.Category == NewsCategory.Technology).ToArray();
+    string[] samplePaths = ["/gadgets/2026/12/sample-device/", "/review/sample-device/", "/12345/sample-device/",
+        "/2026/12/07/sample-device/", "/2026/12/07/sample-device/"];
+    var techOptions = new CoreOptions(0, Path.Combine(temp.FullName, "technology"));
+    var techStore = new ArticleStore(techOptions.DataDirectory);
+    int techCalls = 0;
+    using var techFeed = new HttpClient(new Stub((request, _) =>
+    {
+        int index = Array.FindIndex(techSources, source => source.FeedUri == request.RequestUri);
+        Require(index >= 0 && !request.Headers.Contains("x-goog-api-key"), "Only a selected technology RSS URL is contacted.");
+        Interlocked.Increment(ref techCalls);
+        string xml = string.Concat(Enumerable.Range(1, 13).Select(i => $"""
+            <item><title>Device {i:00}</title><link>https://{techSources[index].FeedUri.Host}{samplePaths[index].TrimEnd('/')}-{i:00}/</link>
+            <description>Fixture excerpt</description></item>
+            """));
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<rss><channel>" + xml +
+                "<item><title>Foreign domain</title><link>https://example.test/device/</link></item></channel></rss>")
+        });
+    }));
+    var msRevision = techStore.ReadSource(FeedSource.Microsoft).Revision;
+    techStore.RecordCollection(FeedSource.Microsoft, msRevision, false, day,
+        [new Article("https://www.microsoft.com/en-us/security/blog/separate/", FeedSource.Microsoft.Name, "Security example", day)]);
+    await using (var app = CoreApp.Create(techOptions, techFeed))
+    {
+        await app.StartAsync();
+        using var browser = Browser(app.Urls.Single());
+        var initial = await browser.GetStringAsync("/?view=sources&category=technology");
+        var token = Token(initial);
+        Require(techSources.Length == 5 && techSources.All(s => initial.Contains($"id=\"source-{s.Id}\"")
+            && techStore.ReadSource(s) is { Enabled: false, Automatic: false })
+            && !initial.Contains("id=\"source-microsoft-security\"") && techCalls == 0, "Technology has five independent opt-in sources.");
+        foreach (var url in new[] { "/?category=unknown", "/?category=security&category=technology",
+                     "/?category=technology&filter=microsoft-security" })
+        {
+            using var invalid = await browser.GetAsync(url);
+            Require(invalid.StatusCode == HttpStatusCode.BadRequest, "Invalid category and category/filter mismatch are rejected.");
+        }
+        foreach (var source in techSources)
+        {
+            Require((await Submit(browser, token, source: source.Id, fields: technology)).Redirect?.Contains("status=disabled") == true,
+                "Disabled technology sources make no request.");
+            var saved = await Submit(browser, token, source: source.Id, path: "/settings/source",
+                fields: [..technology, new("enabled", "on")]);
+            Require(saved.Status == 303 && saved.Redirect!.Contains("category=technology"), "Source settings stay in technology.");
+            var fetchedTech = await Submit(browser, token, source: source.Id, fields: technology);
+            Require(fetchedTech.Status == 303 && fetchedTech.Redirect!.Contains("status=13"), "Every technology source collects only its accepted links.");
+        }
+        var pageTwo = await browser.GetStringAsync("/?category=technology&filter=engadget&q=Device&page=2");
+        var security = await browser.GetStringAsync("/");
+        Require(pageTwo.Contains("Sayfa 2 / 2") && pageTwo.Contains("Device 13") && !pageTwo.Contains("Security example")
+            && pageTwo.Contains("category=technology&amp;filter=engadget&amp;q=Device")
+            && security.Contains("Security example") && !security.Contains("Device 01") && techCalls == 5,
+            "Technology search, filter and page context stay separate from the security archive.");
+        await Submit(browser, token, source: "engadget", path: "/settings/source", fields: technology);
+        Require((await Submit(browser, token, source: "engadget", fields: technology)).Redirect?.Contains("status=disabled") == true
+            && techCalls == 5, "Turning a technology source off stops new collection.");
+        await app.StopAsync();
+    }
+    var reopenedTech = new ArticleStore(techOptions.DataDirectory);
+    Require(!reopenedTech.ReadSource(FeedSource.Find("engadget")!).Enabled
+        && reopenedTech.ReadSource(FeedSource.Find("wired-gear")!).Enabled
+        && reopenedTech.Latest(FeedSource.Find("engadget")).Count == 12
+        && reopenedTech.ReadSource(FeedSource.Microsoft).Enabled,
+        "Technology settings and retained articles persist without changing the security defaults.");
+    Console.WriteLine("PASS: technology category, five publisher fixtures, opt-in, pagination, and persisted settings.");
 
     await SummaryTests.Run(temp.FullName);
 
-    if (args.SequenceEqual(new[] { "--live-feed" }))
+    if (args is ["--live-feed"] or ["--live-technology"])
     {
         using var publisher = new HttpClient(FeedClient.CreateTransport());
         await using var live = CoreApp.Create(new CoreOptions(0, Path.Combine(temp.FullName, "live")), publisher);
@@ -590,17 +659,20 @@ try
         var token = Token(await browser.GetStringAsync("/"));
         var store = new ArticleStore(Path.Combine(temp.FullName, "live"));
         int totalExcerpts = 0;
-        foreach (var source in FeedSource.Catalog)
+        foreach (var source in FeedSource.Catalog.Where(s => args[0] != "--live-technology" || s.Category == NewsCategory.Technology))
         {
+            KeyValuePair<string, string>[] fields = source.Category == NewsCategory.Technology ? technology : [];
             if (!source.EnabledByDefault)
-                Require(await Settings(browser, token, enabled: true, automatic: false, source: source.Id) == Redirect("saved", source.Id),
+                Require((await Submit(browser, token, source: source.Id, path: "/settings/source",
+                    fields: [..fields, new("enabled", "on")])).Redirect?.Contains("status=saved") == true,
                     "Opt-in to the live publisher.");
-            var result = await Submit(browser, token, source: source.Id);
+            var result = await Submit(browser, token, source: source.Id, fields: fields);
             var articles = store.Latest(source);
             var n = articles.Count;
             var excerpts = articles.Count(article => article.Excerpt is not null);
             totalExcerpts += excerpts;
-            Require(result == Redirect(n.ToString(System.Globalization.CultureInfo.InvariantCulture), source.Id) && n > 0,
+            Require(result.Status == 303 && n > 0 && int.TryParse(
+                    Regex.Match(result.Redirect ?? "", @"[?&]status=([0-9]+)").Groups[1].Value, out var added) && added >= n,
                 "The real publisher feed loads and stores articles: " + source.Id);
             Require(articles.All(article => article.Excerpt is null || article.Excerpt.Length <= FeedExcerpt.MaximumLength),
                 "Every live excerpt satisfies the display limit.");
