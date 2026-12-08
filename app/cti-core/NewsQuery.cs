@@ -9,13 +9,14 @@ internal static class NewsCategories
 {
     internal static readonly IReadOnlyList<CategoryInfo> All = Array.AsReadOnly(new CategoryInfo[]
     {
-        new(NewsCategory.Security, "security", "Güvenlik"),
-        new(NewsCategory.Technology, "technology", "Teknoloji"),
-        new(NewsCategory.ArtificialIntelligence, "ai", "Yapay Zekâ"),
-        new(NewsCategory.Software, "software", "Yazılım"),
-        new(NewsCategory.Science, "science", "Bilim"),
-        new(NewsCategory.Gaming, "gaming", "Oyun"),
-        new(NewsCategory.Hardware, "hardware", "Donanım"),
+        new(NewsCategory.ScienceTechnology, "science-tech", "Bilim ve Teknoloji"),
+        new(NewsCategory.Technology, "technology", "Genel Teknoloji", NewsCategory.ScienceTechnology),
+        new(NewsCategory.Security, "security", "Siber Güvenlik", NewsCategory.ScienceTechnology),
+        new(NewsCategory.ArtificialIntelligence, "ai", "Yapay Zekâ", NewsCategory.ScienceTechnology),
+        new(NewsCategory.Software, "software", "Yazılım", NewsCategory.ScienceTechnology),
+        new(NewsCategory.Science, "science", "Bilim", NewsCategory.ScienceTechnology),
+        new(NewsCategory.Gaming, "gaming", "Oyun", NewsCategory.ScienceTechnology),
+        new(NewsCategory.Hardware, "hardware", "Donanım", NewsCategory.ScienceTechnology),
         new(NewsCategory.Health, "health", "Sağlık"),
         new(NewsCategory.Physiotherapy, "physiotherapy", "Fizyoterapi", NewsCategory.Health),
         new(NewsCategory.Dental, "dental", "Diş Sağlığı", NewsCategory.Health)

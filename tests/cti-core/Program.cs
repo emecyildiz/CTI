@@ -584,8 +584,12 @@ try
 
     KeyValuePair<string, string>[] technology = [new("category", "technology")];
     var techSources = FeedSource.Catalog.Where(s => s.Category == NewsCategory.Technology).ToArray();
-    Require(NewsCategories.All.Count == 10 && NewsCategories.All.Where(info => !NewsCategories.Includes(NewsCategory.Health, info.Category)).All(info =>
-        FeedSource.Catalog.Count(source => source.Category == info.Category) == 5)
+    var technologyTopics = NewsCategories.All.Where(info => info.Parent == NewsCategory.ScienceTechnology).ToArray();
+    Require(NewsCategories.All.Count == 11 && technologyTopics.Length == 7
+        && technologyTopics.All(info => FeedSource.Catalog.Count(source => source.Category == info.Category) == 5)
+        && NewsCategories.All.Where(info => info.Parent is null).Select(info => info.Category)
+            .SequenceEqual([NewsCategory.ScienceTechnology, NewsCategory.Health])
+        && FeedSource.Catalog.All(source => source.Category is not (NewsCategory.Health or NewsCategory.ScienceTechnology))
         && FeedSource.Catalog.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == 39
         && FeedSource.Catalog.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() == 39,
         "Existing catalogs and the new health sources use unique identities.");
@@ -650,8 +654,7 @@ try
         Require(techSources.Length == 5 && techSources.All(s => initial.Contains($"id=\"source-{s.Id}\"")
             && techStore.ReadSource(s) is { Enabled: false, Automatic: false })
             && !initial.Contains("id=\"source-microsoft-security\"") && techCalls == 0, "Technology has five independent opt-in sources.");
-        foreach (var info in NewsCategories.All.Where(info => info.Category is not (NewsCategory.Security or NewsCategory.Technology)
-            && !NewsCategories.Includes(NewsCategory.Health, info.Category)))
+        foreach (var info in technologyTopics.Where(info => info.Category is not (NewsCategory.Security or NewsCategory.Technology)))
         {
             var sourcesPage = await browser.GetStringAsync("/?view=sources&category=" + info.Slug);
             var ownSources = FeedSource.Catalog.Where(s => s.Category == info.Category).ToArray();
@@ -702,6 +705,25 @@ try
             && pageTwo.Contains("category=technology&amp;filter=engadget&amp;q=Device")
             && security.Contains("Security example") && !security.Contains("Device 01") && techCalls == 5,
             "Technology search, filter and page context stay separate from the security archive.");
+        var scienceTechSources = await browser.GetStringAsync("/?view=sources&category=science-tech");
+        var scienceTechSecurity = await browser.GetStringAsync("/?category=science-tech&q=Security");
+        var scienceTechFiltered = await browser.GetStringAsync("/?category=science-tech&filter=engadget&q=Device&page=2");
+        var rootTabs = scienceTechSources.Split("aria-label=\"Haber kategorisi\"", 2)[1].Split("</nav>", 2)[0];
+        Require(rootTabs.Contains(">Bilim ve Teknoloji<") && WebUtility.HtmlDecode(rootTabs).Contains(">Sağlık<")
+            && rootTabs.Split("<a ", StringSplitOptions.None).Length == 3
+            && scienceTechSources.Contains(">Genel Teknoloji<") && WebUtility.HtmlDecode(scienceTechSources).Contains(">Siber Güvenlik<")
+            && scienceTechSources.Contains("id=\"source-microsoft-security\"") && scienceTechSources.Contains("id=\"source-engadget\"")
+            && !scienceTechSources.Contains("id=\"source-jospt\"") && !scienceTechSources.Contains(">Fizyoterapi<")
+            && scienceTechSecurity.Contains("Security example")
+            && scienceTechFiltered.Contains("Sayfa 2 / 2") && scienceTechFiltered.Contains("Device 13")
+            && scienceTechFiltered.Contains("category=science-tech&amp;filter=engadget&amp;q=Device") && techCalls == 5,
+            "Science and Technology aggregates news and source controls without showing Health children or fetching feeds.");
+        var scienceTechFields = new KeyValuePair<string, string>[] { new("category", "science-tech") };
+        var umbrellaSave = await Submit(browser, token, source: "engadget", path: "/settings/source",
+            fields: [..scienceTechFields, new("enabled", "on")]);
+        Require(umbrellaSave.Status == 303 && umbrellaSave.Redirect!.Contains("category=science-tech")
+            && (await Submit(browser, token, source: "jospt", path: "/settings/source", fields: scienceTechFields)).Status == 400,
+            "Source edits retain the umbrella view and reject sources outside it.");
         await Submit(browser, token, source: "engadget", path: "/settings/source", fields: technology);
         Require((await Submit(browser, token, source: "engadget", fields: technology)).Redirect?.Contains("status=disabled") == true
             && techCalls == 5, "Turning a technology source off stops new collection.");
@@ -713,7 +735,7 @@ try
         && reopenedTech.Latest(FeedSource.Find("engadget")).Count == 12
         && reopenedTech.ReadSource(FeedSource.Microsoft).Enabled,
         "Technology settings and retained articles persist without changing the security defaults.");
-    Console.WriteLine("PASS: technology category, five publisher fixtures, opt-in, pagination, and persisted settings.");
+    Console.WriteLine("PASS: science and technology hierarchy, publisher fixtures, opt-in, pagination, and persisted settings.");
 
     await SummaryTests.Run(temp.FullName);
 

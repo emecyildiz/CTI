@@ -9,7 +9,7 @@ namespace CtiCore;
 internal enum NewsCategory
 {
     Security, Technology, ArtificialIntelligence, Software, Science, Gaming, Hardware,
-    Health, Physiotherapy, Dental
+    Health, Physiotherapy, Dental, ScienceTechnology
 }
 
 internal sealed partial record FeedSource(string Id, string Name, Uri FeedUri, string ArticlePath,

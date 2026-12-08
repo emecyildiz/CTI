@@ -148,14 +148,14 @@ dotnet run --project tests/cti-core --configuration Release
 dotnet run --project tests/cti-core --configuration Release -- --live-feed
 ```
 
-Use the category tabs in **Haberler** or **Kaynakları yönet**. The original
-seven categories have five reviewed sources each. Health starts with two
-subcategories and two journal feeds in each:
+Use the category tabs in **Haberler** or **Kaynakları yönet**. **Bilim ve
+Teknoloji** groups the original seven topics with five reviewed sources each.
+**Sağlık** has two subcategories with two journal feeds each:
 
 | Category | Sources |
 | --- | --- |
-| Security | Microsoft Security Blog, BleepingComputer Security, Krebs on Security, The Hacker News, SecurityWeek |
-| Technology | Ars Technica Gadgets, WIRED Gear, Engadget, 9to5Mac, 9to5Google |
+| Cybersecurity | Microsoft Security Blog, BleepingComputer Security, Krebs on Security, The Hacker News, SecurityWeek |
+| General Technology | Ars Technica Gadgets, WIRED Gear, Engadget, 9to5Mac, 9to5Google |
 | Artificial Intelligence | OpenAI News, Google DeepMind, Hugging Face, MIT News AI, MarkTechPost |
 | Software | .NET Blog, JetBrains IntelliJ IDEA, Mozilla Hacks, Stack Overflow Blog, WordPress News |
 | Science | ScienceDaily, Phys.org, BBC Science & Environment, Science News, New Atlas Science |
@@ -175,8 +175,9 @@ check of only the technology catalog, or `--live-new-categories` to check the
 for just one category. Live checks use temporary data with AI disabled and are
 not part of offline CI.
 
-**Sağlık → Tümü** includes both subcategories; opening a child filters news
-and source controls to that child. Run `--live-category health` for all four
+In either group, **Tümü** includes every subcategory; opening a child filters
+news and source controls to that child. The default news view remains **Siber
+Güvenlik**, and existing category links keep working. Run `--live-category health` for all four
 journal feeds. Journal summaries are informational, not medical advice.
 
 Category slugs and parent links are separate from stable RSS source IDs.

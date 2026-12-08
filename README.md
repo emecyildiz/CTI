@@ -22,8 +22,8 @@ Do not delete that data directory just to update the executable.
 
 ## Included
 
-- Seven categories with five sources each on the development branch:
-  Security, Technology, Artificial Intelligence, Software, Science, Gaming,
+- Seven subcategories under Science and Technology, with five sources each
+  on the development branch: Cybersecurity, General Technology, Artificial Intelligence, Software, Science, Gaming,
   and Hardware. New sources start disabled. Manual collection and opt-in
   automatic checks are independent for each source.
 - A Health pilot adds a parent category with Physiotherapy and Dental Health
