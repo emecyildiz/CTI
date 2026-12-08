@@ -19,7 +19,22 @@ internal static class NewsCategories
         new(NewsCategory.Hardware, "hardware", "Donanım", NewsCategory.ScienceTechnology),
         new(NewsCategory.Health, "health", "Sağlık"),
         new(NewsCategory.Physiotherapy, "physiotherapy", "Fizyoterapi", NewsCategory.Health),
-        new(NewsCategory.Dental, "dental", "Diş Sağlığı", NewsCategory.Health)
+        new(NewsCategory.Dental, "dental", "Diş Sağlığı", NewsCategory.Health),
+        new(NewsCategory.Space, "space", "Uzay"),
+        new(NewsCategory.Astronomy, "astronomy", "Astronomi", NewsCategory.Space),
+        new(NewsCategory.SpaceMissions, "space-missions", "Uzay Görevleri", NewsCategory.Space),
+        new(NewsCategory.Environment, "environment", "Çevre ve İklim"),
+        new(NewsCategory.Climate, "climate", "İklim", NewsCategory.Environment),
+        new(NewsCategory.Conservation, "conservation", "Doğa ve Çevre", NewsCategory.Environment),
+        new(NewsCategory.Economy, "economy", "Ekonomi"),
+        new(NewsCategory.EconomicNews, "economic-news", "Ekonomi Haberleri", NewsCategory.Economy),
+        new(NewsCategory.MonetaryPolicy, "monetary-policy", "Para Politikası", NewsCategory.Economy),
+        new(NewsCategory.Culture, "culture", "Kültür ve Sanat"),
+        new(NewsCategory.Books, "books", "Kitap ve Edebiyat", NewsCategory.Culture),
+        new(NewsCategory.CulturalHeritage, "cultural-heritage", "Kültürel Miras", NewsCategory.Culture),
+        new(NewsCategory.Education, "education", "Eğitim"),
+        new(NewsCategory.Schools, "schools", "Okullar", NewsCategory.Education),
+        new(NewsCategory.HigherEducation, "higher-education", "Üniversiteler", NewsCategory.Education)
     });
 
     internal static CategoryInfo Get(NewsCategory category) => All.First(info => info.Category == category);

@@ -9,7 +9,12 @@ namespace CtiCore;
 internal enum NewsCategory
 {
     Security, Technology, ArtificialIntelligence, Software, Science, Gaming, Hardware,
-    Health, Physiotherapy, Dental, ScienceTechnology
+    Health, Physiotherapy, Dental, ScienceTechnology,
+    Space, Astronomy, SpaceMissions,
+    Environment, Climate, Conservation,
+    Economy, EconomicNews, MonetaryPolicy,
+    Culture, Books, CulturalHeritage,
+    Education, Schools, HigherEducation
 }
 
 internal sealed partial record FeedSource(string Id, string Name, Uri FeedUri, string ArticlePath,
@@ -48,7 +53,8 @@ internal sealed partial record FeedSource(string Id, string Name, Uri FeedUri, s
         new Uri("https://9to5google.com/feed/"), "/", false, ArticleShape: DatedArticle, Category: NewsCategory.Technology);
     internal static readonly IReadOnlyList<FeedSource> Catalog =
         Array.AsReadOnly(new[] { Microsoft, BleepingComputer, Krebs, HackerNews, SecurityWeek,
-            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle }.Concat(AdditionalCatalog()).Concat(HealthCatalog()).ToArray());
+            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle }.Concat(AdditionalCatalog()).Concat(HealthCatalog())
+            .Concat(GeneralCatalog()).ToArray());
 
     internal static FeedSource? Find(string? id) => Catalog.FirstOrDefault(source => source.Id == id);
 

@@ -585,13 +585,14 @@ try
     KeyValuePair<string, string>[] technology = [new("category", "technology")];
     var techSources = FeedSource.Catalog.Where(s => s.Category == NewsCategory.Technology).ToArray();
     var technologyTopics = NewsCategories.All.Where(info => info.Parent == NewsCategory.ScienceTechnology).ToArray();
-    Require(NewsCategories.All.Count == 11 && technologyTopics.Length == 7
+    NewsCategory[] generalRoots = [NewsCategory.Space, NewsCategory.Environment, NewsCategory.Economy, NewsCategory.Culture, NewsCategory.Education];
+    Require(NewsCategories.All.Count == 26 && technologyTopics.Length == 7
         && technologyTopics.All(info => FeedSource.Catalog.Count(source => source.Category == info.Category) == 5)
         && NewsCategories.All.Where(info => info.Parent is null).Select(info => info.Category)
-            .SequenceEqual([NewsCategory.ScienceTechnology, NewsCategory.Health])
-        && FeedSource.Catalog.All(source => source.Category is not (NewsCategory.Health or NewsCategory.ScienceTechnology))
-        && FeedSource.Catalog.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == 39
-        && FeedSource.Catalog.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() == 39,
+            .SequenceEqual([NewsCategory.ScienceTechnology, NewsCategory.Health, ..generalRoots])
+        && FeedSource.Catalog.All(source => NewsCategories.Get(source.Category).Parent is not null)
+        && FeedSource.Catalog.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == 49
+        && FeedSource.Catalog.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() == 49,
         "Existing catalogs and the new health sources use unique identities.");
     var gameFixtures = new Dictionary<string, string>
     {
@@ -710,7 +711,7 @@ try
         var scienceTechFiltered = await browser.GetStringAsync("/?category=science-tech&filter=engadget&q=Device&page=2");
         var rootTabs = scienceTechSources.Split("aria-label=\"Haber kategorisi\"", 2)[1].Split("</nav>", 2)[0];
         Require(rootTabs.Contains(">Bilim ve Teknoloji<") && WebUtility.HtmlDecode(rootTabs).Contains(">Sağlık<")
-            && rootTabs.Split("<a ", StringSplitOptions.None).Length == 3
+            && rootTabs.Split("<a ", StringSplitOptions.None).Length == 8
             && scienceTechSources.Contains(">Genel Teknoloji<") && WebUtility.HtmlDecode(scienceTechSources).Contains(">Siber Güvenlik<")
             && scienceTechSources.Contains("id=\"source-microsoft-security\"") && scienceTechSources.Contains("id=\"source-engadget\"")
             && !scienceTechSources.Contains("id=\"source-jospt\"") && !scienceTechSources.Contains(">Fizyoterapi<")
@@ -798,10 +799,78 @@ try
     }
     Console.WriteLine("PASS: health hierarchy, RSS 1.0 journal parsing, feed opt-in and sibling isolation.");
 
+    var generalFixtures = new Dictionary<string, string>
+    {
+        ["guardian-space"] = "https://www.theguardian.com/science/2026/dec/08/example",
+        ["nasa-artemis"] = "https://www.nasa.gov/image-article/artemis-example/",
+        ["guardian-climate"] = "https://www.theguardian.com/environment/2026/dec/08/example",
+        ["grist-environment"] = "https://grist.org/regulation/environment-example/",
+        ["guardian-economics"] = "https://www.theguardian.com/business/live/2026/dec/08/example",
+        ["fed-monetary-policy"] = "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261208a.htm",
+        ["guardian-books"] = "https://www.theguardian.com/books/2026/dec/08/example",
+        ["library-of-congress"] = "https://blogs.loc.gov/loc/2026/12/heritage-example/",
+        ["bbc-education"] = "https://www.bbc.co.uk/news/articles/c6ly59eq830po",
+        ["mit-news-education"] = "https://news.mit.edu/2026/higher-education-example-1208"
+    };
+    var generalOptions = new CoreOptions(0, Path.Combine(temp.FullName, "general-tree"));
+    var generalStore = new ArticleStore(generalOptions.DataDirectory);
+    int generalCalls = 0;
+    using var generalFeed = new HttpClient(new Stub((request, _) =>
+    {
+        Interlocked.Increment(ref generalCalls);
+        var source = FeedSource.Catalog.Single(s => s.FeedUri == request.RequestUri);
+        string xml = $"""
+            <rss><channel><item><title>Example {source.Id}</title><link>{generalFixtures[source.Id]}</link>
+            <description>A fixture summary.</description></item></channel></rss>
+            """;
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml) });
+    }));
+    await using (var app = CoreApp.Create(generalOptions, generalFeed))
+    {
+        await app.StartAsync();
+        using var browser = Browser(app.Urls.Single());
+        var token = Token(await browser.GetStringAsync("/"));
+        foreach (var category in generalRoots)
+        {
+            var group = NewsCategories.Get(category);
+            var children = NewsCategories.All.Where(info => info.Parent == category).ToArray();
+            var sources = FeedSource.Catalog.Where(source => NewsCategories.Includes(category, source.Category)).ToArray();
+            var settings = await browser.GetStringAsync($"/?view=sources&category={group.Slug}");
+            Require(children.Length == 2 && sources.Length == 2
+                && children.All(child => settings.Contains($"category={child.Slug}")),
+                $"{group.Slug} shows two subtopics.");
+            var fields = new KeyValuePair<string, string>[] { new("category", group.Slug) };
+            foreach (var source in sources)
+            {
+                Require(settings.Contains($"id=\"source-{source.Id}\"")
+                    && generalStore.ReadSource(source) is { Enabled: false, Automatic: false },
+                    $"{source.Id} appears and is disabled by default.");
+                var canonical = source.CanonicalLink(generalFixtures[source.Id] + "?tracking=1");
+                Require(canonical == generalFixtures[source.Id], $"{source.Id} canonical fixture: {canonical ?? "(rejected)"}.");
+                int before = generalCalls;
+                Require((await Submit(browser, token, source: source.Id, fields: fields)).Redirect?.Contains("status=disabled") == true
+                    && generalCalls == before, "Disabled general sources make no request.");
+                Require((await Submit(browser, token, source: source.Id, path: "/settings/source",
+                    fields: [..fields, new("enabled", "on")])).Status == 303
+                    && (await Submit(browser, token, source: source.Id, fields: fields)).Redirect?.Contains("status=1") == true,
+                    "New source can be enabled and collected from its parent view.");
+            }
+            var combined = await browser.GetStringAsync($"/?category={group.Slug}");
+            var childNews = await browser.GetStringAsync($"/?category={NewsCategories.Get(sources[0].Category).Slug}");
+            Require(generalFixtures.All(fixture => combined.Contains(fixture.Value) == sources.Any(s => s.Id == fixture.Key))
+                && childNews.Contains(generalFixtures[sources[0].Id]) && !childNews.Contains(generalFixtures[sources[1].Id])
+                && (await Submit(browser, token, source: "engadget", path: "/settings/source", fields: fields)).Status == 400,
+                "Group news aggregates its own children and cannot change unrelated sources.");
+        }
+        Require(generalCalls == generalFixtures.Count, "Exactly one manual request per new source.");
+        await app.StopAsync();
+    }
+    Console.WriteLine("PASS: five general groups, ten opt-in sources, collection, and category isolation.");
+
     var liveCategory = args is ["--live-category", var categorySlug]
         ? NewsCategories.All.FirstOrDefault(info => info.Slug == categorySlug) : null;
-    if (args.Length != 0 && liveCategory is null && args is not (["--live-feed"] or ["--live-technology"] or ["--live-new-categories"]))
-        throw new ArgumentException("Use --live-feed, --live-technology, --live-new-categories or --live-category SLUG.");
+    if (args.Length != 0 && liveCategory is null && args is not (["--live-feed"] or ["--live-technology"] or ["--live-new-categories"] or ["--live-general"]))
+        throw new ArgumentException("Use --live-feed, --live-technology, --live-new-categories, --live-general or --live-category SLUG.");
     if (args.Length != 0)
     {
         using var publisher = new HttpClient(FeedClient.CreateTransport());
@@ -816,7 +885,8 @@ try
         {
             "--live-technology" => s.Category == NewsCategory.Technology,
             "--live-new-categories" => s.Category is not (NewsCategory.Security or NewsCategory.Technology)
-                && !NewsCategories.Includes(NewsCategory.Health, s.Category),
+                && NewsCategories.Includes(NewsCategory.ScienceTechnology, s.Category),
+            "--live-general" => generalRoots.Contains(NewsCategories.Root(s.Category).Category),
             "--live-category" => NewsCategories.Includes(liveCategory!.Category, s.Category),
             _ => true
         }))

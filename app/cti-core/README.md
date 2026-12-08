@@ -180,6 +180,17 @@ news and source controls to that child. The default news view remains **Siber
 Güvenlik**, and existing category links keep working. Run `--live-category health` for all four
 journal feeds. Journal summaries are informational, not medical advice.
 
+The following groups each have two opt-in sources. Run `--live-general` to
+check these ten feeds, or `--live-category space` to check only Space.
+
+| Group | Subcategories and sources |
+| --- | --- |
+| Uzay | Astronomy (The Guardian Space), Space Missions (NASA Artemis) |
+| Çevre ve İklim | Climate (The Guardian Climate), Nature and Environment (Grist) |
+| Ekonomi | Economic News (The Guardian Economics), Monetary Policy (Federal Reserve) |
+| Kültür ve Sanat | Books and Literature (The Guardian Books), Cultural Heritage (Library of Congress) |
+| Eğitim | Schools (BBC Education), Higher Education (MIT News Education) |
+
 Category slugs and parent links are separate from stable RSS source IDs.
 The current executable still includes the catalog definitions; it does not
 install or download category packs. A future release can keep the runtime
