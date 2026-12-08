@@ -30,7 +30,7 @@ internal sealed class GeminiSettings
     }
 }
 
-internal sealed record SummaryInput(string Title, string? Excerpt, bool HasSummary);
+internal sealed record SummaryInput(string Title, string? Excerpt, bool HasSummary, long Generation);
 
 internal sealed class GeminiSummaryClient(HttpClient http, GeminiSettings settings)
 {
@@ -126,6 +126,19 @@ internal sealed class SummaryCoordinator(ArticleStore store, GeminiSummaryClient
         return "configured";
     }
 
+    internal string ResetLocalData()
+    {
+        if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return "busy";
+        try
+        {
+            store.ResetLocalData();
+            Volatile.Write(ref sessionClient, null);
+            return "done";
+        }
+        catch (SqliteException) { return "storage"; }
+        finally { Volatile.Write(ref running, 0); }
+    }
+
     internal async Task<string> Create(string url, CancellationToken ct)
     {
         if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return "busy";
@@ -139,8 +152,8 @@ internal sealed class SummaryCoordinator(ArticleStore store, GeminiSummaryClient
                 || input.Title.Length is 0 or > 500) return "unavailable";
             var summary = await client.Generate(input.Title, input.Excerpt, ct);
             ct.ThrowIfCancellationRequested();
-            store.SaveSummary(url, summary, client.Model, clock.GetUtcNow());
-            return "saved";
+            return store.SaveSummary(url, summary, client.Model, clock.GetUtcNow(), input.Generation)
+                ? "saved" : "reset";
         }
         catch (SqliteException) { return "storage"; }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests) { return "limited"; }

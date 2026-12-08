@@ -13,7 +13,7 @@ internal static class Dashboard
     internal static string Render(NewsPage news, IReadOnlyList<(FeedSource Source, SourceState State)> sources,
         AntiforgeryTokenSet token, FeedSource? notice, string? message, NewsQuery query, bool aiEnabled, string? summaryMessage,
         string view, AppearanceSettings appearance, string? appearanceMessage,
-        bool aiConfigurable = false, string? aiSettingsMessage = null)
+        bool aiConfigurable = false, string? aiSettingsMessage = null, string? resetMessage = null)
     {
         static string Time(DateTimeOffset value) => $"""
             <time datetime="{value.ToString("O", CultureInfo.InvariantCulture)}">{value.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)} UTC</time>
@@ -111,7 +111,11 @@ internal static class Dashboard
         }
         html.Append("</div></section></div>");
         AppendAppearance(html, token, query, view, appearance, appearanceMessage);
-        if (view == "settings") AppendAiSettings(html, token, query, aiEnabled, aiConfigurable, aiSettingsMessage);
+        if (view == "settings")
+        {
+            AppendAiSettings(html, token, query, aiEnabled, aiConfigurable, aiSettingsMessage);
+            AppendReset(html, token, resetMessage, aiEnabled && !aiConfigurable);
+        }
         html.Append("</div>");
         return html.Append("</main></div></body></html>").ToString();
     }
@@ -314,6 +318,29 @@ internal static class Dashboard
             foreach (var field in query.Parameters())
                 html.Append($"<input type=\"hidden\" name=\"{Escape(field.Key)}\" value=\"{Escape(field.Value)}\">");
         }
+    }
+
+    private static void AppendReset(StringBuilder html, AntiforgeryTokenSet token, string? message, bool externalAi)
+    {
+        html.Append($"""
+            <details class="board settings-board"{(message is null ? "" : " open")}>
+            <summary class="settings-section" id="reset-heading">Yerel verileri sıfırla</summary>
+            <div class="settings-section">
+            <p>Bu bilgisayardaki Public CTI haberleri, Türkçe özetler ve kaynak geçmişi silinir. Görünüm ve kaynak ayarları varsayılana döner, otomatik toplama kapanır. Oturumluk API anahtarı unutulur.</p>
+            <p>ZIP paketi ve kısayol aynı verileri kullanır; sıfırlama ikisini de etkiler. Eski n8n kurulumu, kişisel sunucu ve yedekler etkilenmez.</p>
+            {(externalAi ? "<p>Ortam değişkeninden verilen API anahtarı bu işlemle kaldırılmaz.</p>" : "")}
+            <p><strong>Bu işlem geri alınamaz.</strong></p>
+            </div>
+            <form class="settings-form" method="post" action="/settings/reset">
+            <input type="hidden" name="{Escape(token.FormFieldName)}" value="{Escape(token.RequestToken)}">
+            <div class="brand-field"><label for="reset-confirm">Onaylamak için SIFIRLA yaz</label>
+            <input id="reset-confirm" name="confirm" maxlength="7" pattern="SIFIRLA" autocomplete="off" required></div>
+            <div class="settings-actions"><button class="action" type="submit">Tüm yerel verileri sil</button></div>
+            </form>
+            """);
+        if (message is not null)
+            html.Append($"<div class=\"settings-section\"><p class=\"settings-status ai-settings-status\" role=\"status\">{Escape(message)}</p></div>");
+        html.Append("</details>");
     }
 
     internal static string ArticleAnchor(string url) =>

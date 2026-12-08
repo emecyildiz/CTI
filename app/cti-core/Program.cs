@@ -194,6 +194,7 @@ namespace CtiCore
                         "key" => "Gemini erişimi reddedildi. API anahtarının ve proje izinlerinin geçerli olduğundan emin ol.",
                         "busy" => "Bir AI özeti zaten hazırlanıyor. Biraz sonra tekrar dene.",
                         "storage" => "AI özeti yerel veritabanına kaydedilemedi.",
+                        "reset" => "Veriler sıfırlandığı için bu özet kaydedilmedi.",
                         "failed" => "Gemini’den kullanılabilir bir özet alınamadı. Haber kaydı değişmedi.",
                         _ => null
                     };
@@ -207,7 +208,13 @@ namespace CtiCore
                     };
                     return Results.Content(Dashboard.Render(store.ReadNews(query), sources, token, notice, message, query,
                         summaries.Enabled, summaryMessage, view, store.ReadAppearance(), appearanceMessage,
-                        summaries.CanConfigure, aiSettingsMessage),
+                        summaries.CanConfigure, aiSettingsMessage, values["reset"].ToString() switch
+                        {
+                            "done" => "Yerel veriler silindi ve varsayılan ayarlar geri yüklendi.",
+                            "busy" => "Bir AI özeti hazırlanıyor. Bitince yeniden dene; veri silinmedi.",
+                            "storage" => "Sıfırlama tamamlanamadı. Veri silinmedi.",
+                            _ => null
+                        }),
                         "text/html; charset=utf-8");
                 }
                 catch (SqliteException)
@@ -281,6 +288,14 @@ namespace CtiCore
                 string status = summaries.Configure(mode, keys.Count == 1 ? keys[0] : null);
                 KeyValuePair<string, string?>[] notice = [new("view", "settings"), new("ai-settings", status)];
                 ctx.Response.Headers.Location = "/" + QueryString.Create(notice.Concat(query.Parameters())) + "#ai-settings-heading";
+                return Results.StatusCode(StatusCodes.Status303SeeOther);
+            });
+            app.MapPost("/settings/reset", async (HttpContext ctx, IAntiforgery antiforgery, SummaryCoordinator summaries) =>
+            {
+                var form = await ReadProtectedForm(ctx, antiforgery);
+                if (form is null || form["confirm"].Count != 1 || form["confirm"][0] != "SIFIRLA")
+                    return Results.BadRequest();
+                ctx.Response.Headers.Location = "/?view=settings&reset=" + summaries.ResetLocalData() + "#reset-heading";
                 return Results.StatusCode(StatusCodes.Status303SeeOther);
             });
             app.MapPost("/summary", async (HttpContext ctx, IAntiforgery antiforgery, SummaryCoordinator summaries) =>

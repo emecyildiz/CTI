@@ -130,6 +130,16 @@ summaries are saved locally and reused; removing the key hides the controls
 but keeps previously saved summaries. Summaries are based only on RSS and
 are not verified technical analyses.
 
+## Reset local data
+
+To start over, open **Ayarlar → Yerel verileri sıfırla**, review the warning,
+and type `SIFIRLA`. This clears this Public CTI database's stored news,
+summaries and preferences; automatic collection returns to off. The
+session key is forgotten, but an externally supplied environment key
+remains in effect. Other copies sharing the same data directory see the
+same reset; close them first. Legacy installations, backups and the VPS
+are not changed.
+
 ## Verification
 
 ```sh

@@ -163,6 +163,48 @@ internal static class SummaryTests
                 Check(!page.Contains("action=\"/summary\"") && page.Contains("&lt;script&gt;test&lt;/script&gt;")
                     && Is(await Post(browser, Token(page), Other), "disabled") && api == 5,
                     "Restart forgets the session key but preserves completed summaries.");
+                var token = Token(page);
+                await Configure(browser, token, "connect", FakeAuthKey);
+                store.SaveAppearance(new(false, "Test caption"));
+                store.SetCollectionPolicy(FeedSource.Microsoft, enabled: false, automatic: false);
+                store.SetCollectionPolicy(FeedSource.Krebs, enabled: true, automatic: true);
+                var oldRevision = store.ReadSource(FeedSource.Krebs).Revision;
+                var oldGeneration = store.ReadSummaryInput(Chosen)!.Generation;
+                Check((await Reset("wrong", token)).Status == 400
+                    && (await Reset("SIFIRLA", "bad-token")).Status == 400
+                    && (await Reset("SIFIRLA", token, "https://example.test")).Status == 400
+                    && store.Latest().Count == 3, "Reset needs explicit confirmation, antiforgery and same origin.");
+                var reset = await Reset("SIFIRLA", token);
+                Check(reset == (303, "/?view=settings&reset=done#reset-heading")
+                    && store.Latest().Count == 0 && store.ReadSummaryInput(Chosen) is null
+                    && store.ReadAppearance() == AppearanceSettings.Default
+                    && FeedSource.Catalog.All(s => store.ReadSource(s) is { Automatic: false, LastAttempt: null, LastSuccess: null } state
+                        && state.Enabled == s.EnabledByDefault)
+                    && Is(await Post(browser, token, Other), "disabled") && api == 5,
+                    "Reset empties local news and summaries, restores manual defaults and forgets the session key.");
+                store.SetCollectionPolicy(FeedSource.Krebs, enabled: true, automatic: true);
+                Check(store.RecordCollection(FeedSource.Krebs, oldRevision, true, DateTimeOffset.UtcNow, []) is null,
+                    "An RSS request issued before reset cannot save afterward.");
+                var source = FeedSource.Microsoft;
+                Check(store.RecordCollection(source, store.ReadSource(source).Revision, false, DateTimeOffset.UtcNow,
+                    [new(Chosen, source.Name, "Recollected", null)]) == 1
+                    && !store.SaveSummary(Chosen, "Stale summary", settings.Model, DateTimeOffset.UtcNow, oldGeneration)
+                    && store.ReadSummaryInput(Chosen)?.HasSummary == false,
+                    "Even if the same article is re-collected, an old summary cannot reappear.");
+
+                async Task<(int Status, string? Location)> Reset(string confirmation, string formToken, string? origin = null)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "/settings/reset")
+                    {
+                        Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                        {
+                            ["confirm"] = confirmation, ["__RequestVerificationToken"] = formToken
+                        })
+                    };
+                    request.Headers.Add("Origin", origin ?? browser.BaseAddress!.GetLeftPart(UriPartial.Authority));
+                    using var response = await browser.SendAsync(request);
+                    return ((int)response.StatusCode, response.Headers.Location?.OriginalString);
+                }
             }
             finally { await app.StopAsync(); }
         }

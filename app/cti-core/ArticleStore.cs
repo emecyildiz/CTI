@@ -58,6 +58,11 @@ internal sealed class ArticleStore
                 show_label INTEGER NOT NULL CHECK (show_label IN (0, 1)),
                 label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND {AppearanceSettings.MaxLabelLength})
             );
+            CREATE TABLE IF NOT EXISTS reset_marker (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                generation INTEGER NOT NULL
+            );
+            INSERT OR IGNORE INTO reset_marker VALUES (1, 0);
             """;
         cmd.ExecuteNonQuery();
         cmd.CommandText = "SELECT 1 FROM pragma_table_info('articles') WHERE name = 'excerpt';";
@@ -253,6 +258,31 @@ internal sealed class ArticleStore
             ? label : AppearanceSettings.Default.Label);
     }
 
+    public void ResetLocalData()
+    {
+        using var db = Open();
+        using var tx = db.BeginTransaction();
+        using var cmd = db.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            DELETE FROM article_summaries;
+            DELETE FROM articles;
+            DELETE FROM appearance_settings;
+            UPDATE reset_marker SET generation = generation + 1 WHERE id = 1;
+            UPDATE source_state SET enabled = 0, automatic = 0, revision = revision + 1,
+                last_attempt = NULL, last_success = NULL, last_succeeded = NULL, last_added = NULL;
+            """;
+        cmd.ExecuteNonQuery();
+        cmd.CommandText = "UPDATE source_state SET enabled = 1 WHERE source_id = $id;";
+        var id = cmd.Parameters.Add("$id", SqliteType.Text);
+        foreach (var source in FeedSource.Catalog.Where(s => s.EnabledByDefault))
+        {
+            id.Value = source.Id;
+            cmd.ExecuteNonQuery();
+        }
+        tx.Commit();
+    }
+
     public void SaveAppearance(AppearanceSettings settings)
     {
         using var db = Open();
@@ -271,27 +301,30 @@ internal sealed class ArticleStore
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
-            SELECT a.title, a.excerpt, s.url IS NOT NULL
+            SELECT a.title, a.excerpt, s.url IS NOT NULL, (SELECT generation FROM reset_marker WHERE id = 1)
             FROM articles a LEFT JOIN article_summaries s ON s.url = a.url WHERE a.url = $url;
             """;
         cmd.Parameters.AddWithValue("$url", url);
         using var row = cmd.ExecuteReader();
-        return row.Read() ? new(row.GetString(0), row.IsDBNull(1) ? null : row.GetString(1), row.GetBoolean(2)) : null;
+        return row.Read() ? new(row.GetString(0), row.IsDBNull(1) ? null : row.GetString(1), row.GetBoolean(2), row.GetInt64(3)) : null;
     }
 
-    public void SaveSummary(string url, string summary, string model, DateTimeOffset created)
+    public bool SaveSummary(string url, string summary, string model, DateTimeOffset created, long generation)
     {
         using var db = Open();
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             INSERT INTO article_summaries (url, summary, model, created_unix)
-            VALUES ($url, $summary, $model, $created) ON CONFLICT (url) DO NOTHING;
+            SELECT $url, $summary, $model, $created FROM reset_marker
+            WHERE id = 1 AND generation = $generation AND EXISTS (SELECT 1 FROM articles WHERE url = $url)
+            ON CONFLICT (url) DO UPDATE SET url = excluded.url;
             """;
         cmd.Parameters.AddWithValue("$url", url);
         cmd.Parameters.AddWithValue("$summary", summary);
         cmd.Parameters.AddWithValue("$model", model);
         cmd.Parameters.AddWithValue("$created", created.ToUnixTimeSeconds());
-        cmd.ExecuteNonQuery();
+        cmd.Parameters.AddWithValue("$generation", generation);
+        return cmd.ExecuteNonQuery() != 0;
     }
 
     private SqliteConnection Open()
