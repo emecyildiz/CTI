@@ -176,8 +176,8 @@ namespace CtiCore
                 try
                 {
                     var notice = FeedSource.Find(ctx.Request.Query["source"].ToString());
-                    if (notice?.Category != query.Category) notice = null;
-                    var sources = FeedSource.Catalog.Where(source => source.Category == query.Category)
+                    if (notice is not null && !NewsCategories.Includes(query.Category, notice.Category)) notice = null;
+                    var sources = FeedSource.Catalog.Where(source => NewsCategories.Includes(query.Category, source.Category))
                         .Select(source => (source, store.ReadSource(source))).ToArray();
                     string view = chosenView.Count == 1 ? chosenView[0]! : notice is not null ? "sources" : "news";
                     var appearanceMessage = values["appearance"].ToString() switch
@@ -322,7 +322,7 @@ namespace CtiCore
             var form = await ReadProtectedForm(ctx, antiforgery);
             return form is not null && form["source"].Count == 1 && FeedSource.Find(form["source"][0]) is { } source
                 && NewsQuery.TryRead(form["filter"], form["q"], form["page"], form["category"], out var query)
-                && source.Category == query.Category ? (source, form, query) : null;
+                && NewsCategories.Includes(query.Category, source.Category) ? (source, form, query) : null;
         }
 
         private static async Task<IFormCollection?> ReadProtectedForm(HttpContext ctx, IAntiforgery antiforgery)

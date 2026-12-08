@@ -148,8 +148,9 @@ dotnet run --project tests/cti-core --configuration Release
 dotnet run --project tests/cti-core --configuration Release -- --live-feed
 ```
 
-Use the category tabs in **Haberler** or **Kaynakları yönet**. Every category
-has five reviewed sources:
+Use the category tabs in **Haberler** or **Kaynakları yönet**. The original
+seven categories have five reviewed sources each. Health starts with two
+subcategories and two journal feeds in each:
 
 | Category | Sources |
 | --- | --- |
@@ -160,6 +161,8 @@ has five reviewed sources:
 | Science | ScienceDaily, Phys.org, BBC Science & Environment, Science News, New Atlas Science |
 | Gaming | Gematsu, GamesIndustry.biz, Siliconera, PlayStation Blog, Indie Games Plus |
 | Hardware | Tom's Hardware PC Components, TechPowerUp, Hackaday, ServeTheHome, Raspberry Pi News |
+| Health → Physiotherapy | JOSPT, Journal of Physiotherapy |
+| Health → Dental Health | Journal of the American Dental Association, Journal of Clinical Periodontology |
 
 New sources are off by default and can be enabled one at a time. Selecting a
 category or reading news does not require AI or make a Gemini request.
@@ -171,6 +174,17 @@ check of only the technology catalog, or `--live-new-categories` to check the
 25 AI, Software, Science, Gaming and Hardware sources. Use `--live-category gaming`
 for just one category. Live checks use temporary data with AI disabled and are
 not part of offline CI.
+
+**Sağlık → Tümü** includes both subcategories; opening a child filters news
+and source controls to that child. Run `--live-category health` for all four
+journal feeds. Journal summaries are informational, not medical advice.
+
+Category slugs and parent links are separate from stable RSS source IDs.
+The current executable still includes the catalog definitions; it does not
+install or download category packs. A future release can keep the runtime
+shared and install only selected, verified catalogs and their downloaded
+articles. Disabling a source now stops new collection but does not delete
+its local archive. Existing entries are not reordered or migrated for this pilot.
 
 Initial live checks (8 December 2026): the 20 new non-gaming sources returned
 articles. Each Gaming source returned articles in at least one run, but

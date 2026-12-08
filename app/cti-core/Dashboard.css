@@ -81,6 +81,8 @@ main{min-width:0;width:100%;max-width:1270px;margin:0 auto;padding:18px 36px 30p
 .settings-board{max-width:710px}.settings-form{padding:0 20px 15px}
 .settings-board + .settings-board{margin-top:14px}
 .topic-tabs{margin:0 0 14px;padding:2px 0}
+.topic-tabs.subtopics{padding:7px 10px;border-inline-start:3px solid var(--rule);background:var(--sheet);border-radius:7px}
+.topic-note{margin:0 0 12px;color:var(--muted);font-size:.81rem}
 .show-choice{display:flex;align-items:center;gap:8px;min-height:42px;font-size:.88rem;font-weight:650;width:max-content;max-width:100%}
 .show-choice input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--rust)}
 .brand-field{margin:6px 0 0}.brand-field label{display:block;font-size:.84rem;font-weight:650;margin-bottom:5px}

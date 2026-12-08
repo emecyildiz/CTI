@@ -3,7 +3,7 @@ using Microsoft.Extensions.Primitives;
 
 namespace CtiCore;
 
-internal sealed record CategoryInfo(NewsCategory Category, string Slug, string Label);
+internal sealed record CategoryInfo(NewsCategory Category, string Slug, string Label, NewsCategory? Parent = null);
 
 internal static class NewsCategories
 {
@@ -15,10 +15,27 @@ internal static class NewsCategories
         new(NewsCategory.Software, "software", "Yazılım"),
         new(NewsCategory.Science, "science", "Bilim"),
         new(NewsCategory.Gaming, "gaming", "Oyun"),
-        new(NewsCategory.Hardware, "hardware", "Donanım")
+        new(NewsCategory.Hardware, "hardware", "Donanım"),
+        new(NewsCategory.Health, "health", "Sağlık"),
+        new(NewsCategory.Physiotherapy, "physiotherapy", "Fizyoterapi", NewsCategory.Health),
+        new(NewsCategory.Dental, "dental", "Diş Sağlığı", NewsCategory.Health)
     });
 
     internal static CategoryInfo Get(NewsCategory category) => All.First(info => info.Category == category);
+
+    internal static CategoryInfo Root(NewsCategory category)
+    {
+        var info = Get(category);
+        while (info.Parent is { } parent) info = Get(parent);
+        return info;
+    }
+
+    internal static bool Includes(NewsCategory view, NewsCategory source)
+    {
+        for (NewsCategory? cursor = source; cursor is { } category; cursor = Get(category).Parent)
+            if (category == view) return true;
+        return false;
+    }
 }
 
 internal sealed record NewsQuery(FeedSource? Source, string Title, int Page, NewsCategory Category = NewsCategory.Security)
@@ -38,7 +55,7 @@ internal sealed record NewsQuery(FeedSource? Source, string Title, int Page, New
         {
             if (NewsCategories.All.FirstOrDefault(info => info.Slug == categories[0]) is not { } chosen) return false;
             category = chosen.Category;
-            if (source is not null && source.Category != category) return false;
+            if (source is not null && !NewsCategories.Includes(category, source.Category)) return false;
         }
 
         string title = titles.ToString();

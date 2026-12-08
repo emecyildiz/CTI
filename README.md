@@ -26,6 +26,8 @@ Do not delete that data directory just to update the executable.
   Security, Technology, Artificial Intelligence, Software, Science, Gaming,
   and Hardware. New sources start disabled. Manual collection and opt-in
   automatic checks are independent for each source.
+- A Health pilot adds a parent category with Physiotherapy and Dental Health
+  subcategories, each with two journal sources.
 - Category tabs in News and Source management. Existing preview downloads
   can have fewer catalogs than the development branch.
 - Persistent source preferences; disabling a source does not delete its history.

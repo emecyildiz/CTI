@@ -218,7 +218,7 @@ internal sealed class ArticleStore
         }
         else
         {
-            var names = FeedSource.Catalog.Where(source => source.Category == query.Category).Select((source, index) =>
+            var names = FeedSource.Catalog.Where(source => NewsCategories.Includes(query.Category, source.Category)).Select((source, index) =>
             {
                 string parameter = "$publisher" + index;
                 cmd.Parameters.AddWithValue(parameter, source.Name);

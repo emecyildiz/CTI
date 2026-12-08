@@ -553,14 +553,17 @@ try
     var readyWave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var releaseWave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     int waveRequests = 0, inFlightWave = 0, excess = 0;
-    using var waveFeed = new HttpClient(new Stub(async (_, ct) =>
+    using var waveFeed = new HttpClient(new Stub(async (request, ct) =>
     {
         int running = Interlocked.Increment(ref inFlightWave);
         if (running > 2) Interlocked.Increment(ref excess);
         if (Interlocked.Increment(ref waveRequests) >= 2) readyWave.TrySetResult();
         try { await releaseWave.Task.WaitAsync(ct); }
         finally { Interlocked.Decrement(ref inFlightWave); }
-        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<rss><channel/></rss>") };
+        string xml = FeedSource.Catalog.Any(s => s.FeedUri == request.RequestUri && s.RssOne)
+            ? """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel/></rdf:RDF>"""
+            : "<rss><channel/></rss>";
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml) };
     }));
     await using (var app = CoreApp.Create(waveOptions, waveFeed, clock, poll))
     {
@@ -574,18 +577,18 @@ try
         finally { releaseWave.TrySetResult(); }
         await WaitUntil(() => Task.FromResult(FeedSource.Catalog.All(source => waveStore.ReadSource(source).LastAttemptSucceeded == true)),
             "Every due source in both catalogs is eventually checked");
-        Require(waveRequests == 35 && excess == 0, "The automatic wave stays within the two-request limit across categories.");
+        Require(waveRequests == FeedSource.Catalog.Count && excess == 0, "The automatic wave stays within the two-request limit across categories.");
         await app.StopAsync();
     }
-    Console.WriteLine("PASS: seven five-source catalogs, independent publisher link formats, and bounded automatic concurrency.");
+    Console.WriteLine("PASS: independent publisher link formats and bounded automatic concurrency across all categories.");
 
     KeyValuePair<string, string>[] technology = [new("category", "technology")];
     var techSources = FeedSource.Catalog.Where(s => s.Category == NewsCategory.Technology).ToArray();
-    Require(NewsCategories.All.Count == 7 && NewsCategories.All.All(info =>
+    Require(NewsCategories.All.Count == 10 && NewsCategories.All.Where(info => !NewsCategories.Includes(NewsCategory.Health, info.Category)).All(info =>
         FeedSource.Catalog.Count(source => source.Category == info.Category) == 5)
-        && FeedSource.Catalog.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == 35
-        && FeedSource.Catalog.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() == 35,
-        "Each of the seven categories has five unique source identities.");
+        && FeedSource.Catalog.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == 39
+        && FeedSource.Catalog.Select(s => s.Name).Distinct(StringComparer.Ordinal).Count() == 39,
+        "Existing catalogs and the new health sources use unique identities.");
     var gameFixtures = new Dictionary<string, string>
     {
         ["gematsu"] = "https://www.gematsu.com/2026/12/example-game-news",
@@ -647,7 +650,8 @@ try
         Require(techSources.Length == 5 && techSources.All(s => initial.Contains($"id=\"source-{s.Id}\"")
             && techStore.ReadSource(s) is { Enabled: false, Automatic: false })
             && !initial.Contains("id=\"source-microsoft-security\"") && techCalls == 0, "Technology has five independent opt-in sources.");
-        foreach (var info in NewsCategories.All.Where(info => info.Category is not (NewsCategory.Security or NewsCategory.Technology)))
+        foreach (var info in NewsCategories.All.Where(info => info.Category is not (NewsCategory.Security or NewsCategory.Technology)
+            && !NewsCategories.Includes(NewsCategory.Health, info.Category)))
         {
             var sourcesPage = await browser.GetStringAsync("/?view=sources&category=" + info.Slug);
             var ownSources = FeedSource.Catalog.Where(s => s.Category == info.Category).ToArray();
@@ -713,6 +717,65 @@ try
 
     await SummaryTests.Run(temp.FullName);
 
+    var healthOptions = new CoreOptions(0, Path.Combine(temp.FullName, "health-tree"));
+    var healthStore = new ArticleStore(healthOptions.DataDirectory);
+    var jospt = FeedSource.Find("jospt")!;
+    var dental = FeedSource.Find("jada")!;
+    const string rehabUrl = "https://www.jospt.org/doi/abs/10.2519/jospt.2026.14028";
+    const string dentalUrl = "https://www.sciencedirect.com/science/article/pii/S0002817726005611";
+    int healthCalls = 0;
+    using var healthFeed = new HttpClient(new Stub((request, _) =>
+    {
+        Interlocked.Increment(ref healthCalls);
+        var xml = request.RequestUri == jospt.FeedUri ? $"""
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"
+                xmlns:dc="http://purl.org/dc/elements/1.1/">
+              <channel/>
+              <item><title>Review Rehabilitation</title><link>{rehabUrl}?af=R</link>
+                <description>Fixture abstract.</description><dc:date>2026-12-01T08:05:42Z</dc:date></item>
+            </rdf:RDF>
+            """ : request.RequestUri == dental.FeedUri ? $"""
+            <rss><channel><item><title>Review Oral Health</title><link>{dentalUrl}?dgcid=rss_sd_all</link></item>
+              <item><title>Wrong journal</title><link>https://www.sciencedirect.com/science/article/pii/S1836955326001220</link></item>
+            </channel></rss>
+            """ : throw new InvalidOperationException("Unexpected health feed.");
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(xml) });
+    }));
+    await using (var app = CoreApp.Create(healthOptions, healthFeed))
+    {
+        await app.StartAsync();
+        using var browser = Browser(app.Urls.Single());
+        var settings = await browser.GetStringAsync("/?view=sources&category=health");
+        var token = Token(settings);
+        var healthSources = FeedSource.Catalog.Where(s => NewsCategories.Includes(NewsCategory.Health, s.Category)).ToArray();
+        Require(healthSources.Length == 4 && healthSources.All(s => healthStore.ReadSource(s) is { Enabled: false, Automatic: false }
+                && settings.Contains($"id=\"source-{s.Id}\""))
+            && settings.Contains("category=physiotherapy") && settings.Contains("category=dental")
+            && !settings.Contains("id=\"source-microsoft-security\"") && healthCalls == 0,
+            "Health parent exposes both child catalogs, with no enabled sources or network requests.");
+        foreach (var source in new[] { jospt, dental })
+        {
+            Require((await Submit(browser, token, source: source.Id, path: "/settings/source",
+                fields: [new("category", "health"), new("enabled", "on")])).Status == 303,
+                "The parent can manage sources within its child categories.");
+            Require((await Submit(browser, token, source: source.Id,
+                fields: [new("category", "health")])).Redirect?.Contains("status=1") == true,
+                "Each journal feeds the parent through its reviewed article identifiers.");
+        }
+        var combined = await browser.GetStringAsync("/?category=health&q=Review");
+        var rehab = await browser.GetStringAsync("/?category=physiotherapy");
+        var oral = await browser.GetStringAsync("/?category=dental");
+        Require(combined.Contains(rehabUrl) && combined.Contains(dentalUrl) && !combined.Contains("Wrong journal")
+            && rehab.Contains(rehabUrl) && !rehab.Contains(dentalUrl) && oral.Contains(dentalUrl) && !oral.Contains(rehabUrl)
+            && rehab.Contains("01.12.2026") && !combined.Contains("action=\"/summary\"") && healthCalls == 2,
+            "Health aggregates both topics; child views, dates, publisher isolation and AI-off behavior persist.");
+        Require((await Submit(browser, token, source: dental.Id, fields: [new("category", "physiotherapy")])).Status == 400
+            && (await browser.GetAsync("/?category=dental&filter=jospt")).StatusCode == HttpStatusCode.BadRequest,
+            "Sibling categories cannot manage or filter each other's sources.");
+        await app.StopAsync();
+    }
+    Console.WriteLine("PASS: health hierarchy, RSS 1.0 journal parsing, feed opt-in and sibling isolation.");
+
     var liveCategory = args is ["--live-category", var categorySlug]
         ? NewsCategories.All.FirstOrDefault(info => info.Slug == categorySlug) : null;
     if (args.Length != 0 && liveCategory is null && args is not (["--live-feed"] or ["--live-technology"] or ["--live-new-categories"]))
@@ -730,8 +793,9 @@ try
         foreach (var source in FeedSource.Catalog.Where(s => args[0] switch
         {
             "--live-technology" => s.Category == NewsCategory.Technology,
-            "--live-new-categories" => s.Category is not (NewsCategory.Security or NewsCategory.Technology),
-            "--live-category" => s.Category == liveCategory!.Category,
+            "--live-new-categories" => s.Category is not (NewsCategory.Security or NewsCategory.Technology)
+                && !NewsCategories.Includes(NewsCategory.Health, s.Category),
+            "--live-category" => NewsCategories.Includes(liveCategory!.Category, s.Category),
             _ => true
         }))
         {

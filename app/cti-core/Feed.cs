@@ -6,11 +6,16 @@ using System.Xml.Linq;
 
 namespace CtiCore;
 
-internal enum NewsCategory { Security, Technology, ArtificialIntelligence, Software, Science, Gaming, Hardware }
+internal enum NewsCategory
+{
+    Security, Technology, ArtificialIntelligence, Software, Science, Gaming, Hardware,
+    Health, Physiotherapy, Dental
+}
 
 internal sealed partial record FeedSource(string Id, string Name, Uri FeedUri, string ArticlePath,
     bool EnabledByDefault, string? OtherNewsPath = null, Regex? ArticleShape = null,
-    string? ArticleHost = null, bool DirectoryPermalinks = true, NewsCategory Category = NewsCategory.Security)
+    string? ArticleHost = null, bool DirectoryPermalinks = true, NewsCategory Category = NewsCategory.Security,
+    bool RssOne = false)
 {
     internal static readonly FeedSource Microsoft = new("microsoft-security", "Microsoft Security Blog",
         new Uri("https://www.microsoft.com/en-us/security/blog/feed/"), "/en-us/security/blog/", true);
@@ -43,7 +48,7 @@ internal sealed partial record FeedSource(string Id, string Name, Uri FeedUri, s
         new Uri("https://9to5google.com/feed/"), "/", false, ArticleShape: DatedArticle, Category: NewsCategory.Technology);
     internal static readonly IReadOnlyList<FeedSource> Catalog =
         Array.AsReadOnly(new[] { Microsoft, BleepingComputer, Krebs, HackerNews, SecurityWeek,
-            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle }.Concat(AdditionalCatalog()).ToArray());
+            Ars, Wired, Engadget, NineToFiveMac, NineToFiveGoogle }.Concat(AdditionalCatalog()).Concat(HealthCatalog()).ToArray());
 
     internal static FeedSource? Find(string? id) => Catalog.FirstOrDefault(source => source.Id == id);
 
@@ -86,6 +91,9 @@ internal sealed class FeedClient(HttpClient http)
 {
     internal const int MaximumBytes = 2 * 1024 * 1024;
     internal const int MaximumItems = 100;
+    private static readonly XNamespace RssOneNamespace = "http://purl.org/rss/1.0/";
+    private static readonly XNamespace RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    private static readonly XNamespace DublinCoreNamespace = "http://purl.org/dc/elements/1.1/";
 
     internal static SocketsHttpHandler CreateTransport() => new()
     {
@@ -130,19 +138,34 @@ internal sealed class FeedClient(HttpClient http)
             MaxCharactersFromEntities = 1024
         });
         var root = XDocument.Load(reader).Root;
-        if (root?.Name != "rss" || root.Element("channel") is not XElement channel)
+        XNamespace fields;
+        XName dateField;
+        IEnumerable<XElement> items;
+        if (!source.RssOne && root?.Name == "rss" && root.Element("channel") is XElement channel)
+        {
+            fields = XNamespace.None;
+            dateField = "pubDate";
+            items = channel.Elements("item");
+        }
+        else if (source.RssOne && root?.Name == RdfNamespace + "RDF" && root.Element(RssOneNamespace + "channel") is not null)
+        {
+            fields = RssOneNamespace;
+            dateField = DublinCoreNamespace + "date";
+            items = root.Elements(fields + "item");
+        }
+        else
             throw new InvalidDataException("Expected an RSS channel.");
 
         var articles = new List<Article>();
         var excerpts = new FeedExcerpt();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int scanned = 0, otherNews = 0;
-        foreach (var item in channel.Elements("item").Take(MaximumItems))
+        foreach (var item in items.Take(MaximumItems))
         {
             budget.Token.ThrowIfCancellationRequested();
             scanned++;
-            var title = item.Element("title")?.Value.Trim();
-            var link = item.Element("link")?.Value.Trim() ?? "";
+            var title = item.Element(fields + "title")?.Value.Trim();
+            var link = item.Element(fields + "link")?.Value.Trim() ?? "";
             if (source.IsOtherNews(link))
             {
                 otherNews++;
@@ -152,9 +175,9 @@ internal sealed class FeedClient(HttpClient http)
             if (title is null || title.Length is 0 or > 500 || url is null || !seen.Add(url))
                 continue;
 
-            var date = DateTimeOffset.TryParse(item.Element("pubDate")?.Value, CultureInfo.InvariantCulture,
+            var date = DateTimeOffset.TryParse(item.Element(dateField)?.Value, CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal, out var published) ? published.ToUniversalTime() : (DateTimeOffset?)null;
-            articles.Add(new Article(url, source.Name, title, date, excerpts.Read(item.Element("description"))));
+            articles.Add(new Article(url, source.Name, title, date, excerpts.Read(item.Element(fields + "description"))));
         }
 
         if (scanned > otherNews && articles.Count == 0)

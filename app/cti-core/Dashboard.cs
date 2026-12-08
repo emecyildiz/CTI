@@ -51,6 +51,8 @@ internal static class Dashboard
             """);
         int enabled = sources.Count(entry => entry.State.Enabled);
         AppendTopics(html, query, "news");
+        if (NewsCategories.Includes(NewsCategory.Health, query.Category))
+            html.Append("<p class=\"topic-note\">Hakemli dergilerden başlıklar ve RSS açıklamaları. İçerik ve AI özetleri tıbbi tavsiye değildir.</p>");
         AppendArticles(html, news, query, enabled > 0, token, aiEnabled, summaryMessage);
         html.Append($"""
             </div><div id="sources-view"{HiddenUnless(view, "sources")}>
@@ -86,7 +88,7 @@ internal static class Dashboard
             <article class="source-row source-item" id="source-{id}" aria-labelledby="label-{id}">
             <details class="source-card"{(expanded == source.Id ? " open" : "")}>
             <summary><span class="source-name" id="label-{id}">{Escape(source.Name)}</span>
-              <small class="source-meta">{(state.Enabled ? "Kaynak açık" : "Kaynak kapalı")} ·
+              <small class="source-meta">{(query.Category != source.Category ? Escape(NewsCategories.Get(source.Category).Label) + " · " : "")}{(state.Enabled ? "Kaynak açık" : "Kaynak kapalı")} ·
               {(state.Automatic ? "Otomatik toplama açık" : "Otomatik toplama kapalı")} · {last}</small></summary>
             <div class="source-actions">
             <form method="post" action="/refresh">
@@ -146,7 +148,7 @@ internal static class Dashboard
             html.Append($"<a class=\"clear\" href=\"{Escape(NewsUrl(query with { Title = "", Page = 1 }))}\">Temizle</a>");
         html.Append("</form></div><nav class=\"filter-set\" aria-label=\"Haberleri kaynağa göre filtrele\"><p>Listede göster</p><div class=\"chips\">");
         AppendFilterLink(html, query, null);
-        foreach (var source in FeedSource.Catalog.Where(source => source.Category == query.Category))
+        foreach (var source in FeedSource.Catalog.Where(source => NewsCategories.Includes(query.Category, source.Category)))
             AppendFilterLink(html, query, source);
         html.Append("</div></nav></div>");
         if (summaryMessage is not null)
@@ -236,14 +238,30 @@ internal static class Dashboard
 
     private static void AppendTopics(StringBuilder html, NewsQuery query, string view)
     {
+        var root = NewsCategories.Root(query.Category);
         html.Append("<nav class=\"topic-tabs chips\" aria-label=\"Haber kategorisi\">");
-        foreach (var (category, _, label) in NewsCategories.All)
-        {
-            var next = query with { Category = category, Source = null, Page = 1 };
-            var selected = category == query.Category ? " aria-current=\"page\"" : "";
-            html.Append($"<a class=\"chip\" href=\"{Escape(ViewUrl(next, view))}\"{selected}>{label}</a>");
-        }
+        foreach (var info in NewsCategories.All.Where(info => info.Parent is null))
+            Link(info, info.Label, info.Category == root.Category);
         html.Append("</nav>");
+        var parent = root;
+        while (true)
+        {
+            var children = NewsCategories.All.Where(info => info.Parent == parent.Category).ToArray();
+            if (children.Length == 0) break;
+            html.Append($"<nav class=\"topic-tabs subtopics chips\" aria-label=\"{Escape(parent.Label)} alt konuları\">");
+            Link(parent, "Tümü", parent.Category == query.Category);
+            foreach (var child in children) Link(child, child.Label, NewsCategories.Includes(child.Category, query.Category));
+            html.Append("</nav>");
+            if (children.FirstOrDefault(child => NewsCategories.Includes(child.Category, query.Category)) is not { } next) break;
+            parent = next;
+        }
+
+        void Link(CategoryInfo info, string label, bool isSelected)
+        {
+            var next = query with { Category = info.Category, Source = null, Page = 1 };
+            var selected = isSelected ? " aria-current=\"page\"" : "";
+            html.Append($"<a class=\"chip\" href=\"{Escape(ViewUrl(next, view))}\"{selected}>{Escape(label)}</a>");
+        }
     }
     private static string ViewUrl(NewsQuery query, string view) => "/" + QueryString.Create(view == "news"
         ? query.Parameters() : new KeyValuePair<string, string?>[] { new("view", view) }.Concat(query.Parameters()));
