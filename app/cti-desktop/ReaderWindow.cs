@@ -54,9 +54,16 @@ internal sealed partial class ReaderWindow : Window
     private Section section;
     private bool dark;
 
-    public ReaderWindow(ArticleStore store)
+    public ReaderWindow(ArticleStore store, HttpClient sessionTransport)
     {
         this.store = store;
+        summaries = new SummaryCoordinator(store, null, TimeProvider.System, sessionTransport);
+        Closed += (_, _) =>
+        {
+            summaries.Configure("disconnect", null);
+            summaryRequest?.Cancel();
+            apiKeyInput.Text = "";
+        };
         Title = "CTI";
         Icon = DesktopApp.LoadIcon();
         Width = 1050;
@@ -159,6 +166,7 @@ internal sealed partial class ReaderWindow : Window
     private void ShowSection(Section value)
     {
         if (section == value) return;
+        if (section == Section.Settings) apiKeyInput.Text = "";
         section = value;
         heading.Text = section switch
         {
@@ -177,11 +185,11 @@ internal sealed partial class ReaderWindow : Window
         Render();
     }
 
-    private void Render()
+    private void Render(bool preserveScroll = false)
     {
         stories.Children.Clear();
         paging.Children.Clear();
-        scroll.Offset = default;
+        if (!preserveScroll) scroll.Offset = default;
         try
         {
             if (section == Section.Settings)
@@ -221,6 +229,12 @@ internal sealed partial class ReaderWindow : Window
                 {
                     body.Add(Label("Türkçe AI özeti · RSS bilgisine dayanır", 13, bold: true));
                     body.Add(Label(article.TurkishSummary));
+                }
+                else if (summaries.Enabled && !string.IsNullOrEmpty(article.Excerpt) && article.Url.Length <= 2048)
+                {
+                    var summarize = new Button { Content = "Türkçe özet oluştur", IsEnabled = summaryRequest is null };
+                    summarize.Click += async (_, _) => await Summarize(article.Url, summarize);
+                    body.Add(summarize);
                 }
                 if (currentSources.FirstOrDefault(source => source.Name == article.Source)?.CanonicalLink(article.Url) is { } link)
                 {

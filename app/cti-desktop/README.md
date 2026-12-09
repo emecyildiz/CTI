@@ -1,7 +1,7 @@
 # CTI Desktop preview
 
 The desktop reader opens directly in a window. It does not start ASP.NET,
-bind to localhost, or request news or Gemini data. Clicking a publisher link
+bind to localhost, or fetch news. Clicking a publisher link
 deliberately opens that HTTPS URL in the system browser.
 
 Run with the .NET 10 SDK from the repository root:
@@ -16,8 +16,16 @@ reset, or copying is needed. The desktop preview reads the SQLite archive
 and saved summaries and source policies. In **Ayarlar**, you can edit, hide
 or restore the sidebar subtitle and choose the theme. The moon/sun shortcut
 changes the same saved preference. Collection, editing source policies,
-resetting data, and generating new summaries remain in the browser preview
-for now. The publisher selector is scoped to the selected subtopic
+and resetting data remain in the browser preview for now.
+
+**Ayarlar → Türkçe AI özeti · Gemini** accepts a session-only API key. It
+does not validate the key with a network request when you save it. After
+activation, **Türkçe özet oluştur** appears on news cards with an RSS excerpt
+and no saved summary. Each deliberate click sends the headline and RSS
+excerpt only. Summaries are cached locally; closing the app or turning Gemini
+off forgets the key but does not delete existing summaries.
+
+The publisher selector is scoped to the selected subtopic
 (or to the whole group when **Tümü** is selected). The legacy n8n edition
 and private VPS are separate.
 

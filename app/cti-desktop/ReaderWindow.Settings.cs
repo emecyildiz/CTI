@@ -37,9 +37,10 @@ internal sealed partial class ReaderWindow
                 showSubtitle, subtitleInput, actions);
             settingsContent = [
                 Card(Label("Tema", 17, bold: true), Label("Aydınlık veya karanlık görünümü seç."), themes),
-                subtitleCard
+                subtitleCard, GeminiCard()
             ];
         }
+        UpdateGeminiControls();
         foreach (var card in settingsContent) stories.Children.Add(card);
     }
 
@@ -85,7 +86,7 @@ internal sealed partial class ReaderWindow
         static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
         Click(settingsButton);
-        if (heading.Text != "Ayarlar" || options.IsVisible || stories.Children.Count != 2
+        if (heading.Text != "Ayarlar" || options.IsVisible || stories.Children.Count != 3
             || subtitleInput.Text != "Test label" || showSubtitle.IsChecked != true) return false;
         subtitleInput.Text = " ";
         Click(saveSubtitle);

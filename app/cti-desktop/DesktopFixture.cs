@@ -1,10 +1,20 @@
+using System.Net;
+using System.Text.Json;
 using CtiCore;
 
 namespace CtiDesktop;
 
 internal sealed class DesktopFixture : IDisposable
 {
+    internal const string FakeKey = "AQ.desktop_smoke_test";
+    internal const string FakeSummary = "Bu, test için üretilmiş kısa bir özettir.";
+    private const string FakeExcerpt = "Desktop fixture RSS excerpt.";
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("cti-desktop-smoke-");
+    private readonly FixtureHandler handler = new();
+    public HttpClient Transport { get; }
+    public int RequestCount => handler.RequestCount;
+
+    public DesktopFixture() => Transport = new HttpClient(handler);
 
     public ArticleStore OpenArchive()
     {
@@ -14,7 +24,7 @@ internal sealed class DesktopFixture : IDisposable
         store.SaveAppearance(new AppearanceSettings(true, "Test label"));
         var now = DateTimeOffset.UtcNow;
         var articles = Enumerable.Range(1, 13).Select(i => new Article(
-            $"https://www.microsoft.com/en-us/security/blog/desktop-fixture-{i}/", source.Name, $"Fixture {i}", now)).ToArray();
+            $"https://www.microsoft.com/en-us/security/blog/desktop-fixture-{i}/", source.Name, $"Fixture {i}", now, FakeExcerpt)).ToArray();
         if (store.RecordCollection(source, store.ReadSource(source).Revision, false, now, articles) != 13)
             throw new InvalidOperationException("Desktop fixture could not be seeded.");
         return new ArticleStore(directory.FullName);
@@ -22,8 +32,34 @@ internal sealed class DesktopFixture : IDisposable
 
     public void Dispose()
     {
+        Transport.Dispose();
         foreach (var name in new[] { "articles.sqlite3", "articles.sqlite3-wal", "articles.sqlite3-shm", "articles.sqlite3-journal" })
             File.Delete(Path.Combine(directory.FullName, name));
         directory.Delete();
+    }
+
+    private sealed class FixtureHandler : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            RequestCount++;
+            if (request.Method != HttpMethod.Post || request.RequestUri?.Host != "generativelanguage.googleapis.com"
+                || !request.Headers.TryGetValues("x-goog-api-key", out var keys) || keys.SingleOrDefault() != FakeKey)
+                throw new InvalidOperationException("Unexpected desktop Gemini request.");
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
+            using var sent = JsonDocument.Parse(body.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString()!);
+            if (sent.RootElement.EnumerateObject().Count() != 2 || sent.RootElement.GetProperty("excerpt").GetString() != FakeExcerpt
+                || sent.RootElement.GetProperty("title").GetString()?.StartsWith("Fixture ", StringComparison.Ordinal) != true)
+                throw new InvalidOperationException("Unexpected desktop Gemini payload.");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new
+                {
+                    candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = FakeSummary } } } } }
+                }))
+            };
+        }
     }
 }
