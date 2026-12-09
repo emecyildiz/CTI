@@ -15,7 +15,7 @@ data directory (on Windows, `%LOCALAPPDATA%\Emecworks\CTI-Core`). No import,
 reset, or copying is needed. The desktop preview reads the SQLite archive
 and saved summaries, source policies, and appearance. Collection, editing
 settings, reset, and generating new summaries remain in the browser preview
-for now. The sidebar's light/dark switch remembers the desktop theme in the
+for now. The moon/sun button at the top right remembers the desktop theme in the
 local database. The publisher selector is scoped to the selected subtopic
 (or to the whole group when **Tümü** is selected). The legacy n8n edition
 and private VPS are separate.

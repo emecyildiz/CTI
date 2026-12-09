@@ -1,8 +1,7 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Controls.Chrome;
-using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -28,13 +27,20 @@ internal sealed class ReaderWindow : Window
     private readonly StackPanel paging = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button newsButton = new() { Content = "Haberler" };
     private readonly Button sourceButton = new() { Content = "Kaynak durumları" };
-    private readonly Button themeButton = new();
+    private static readonly Geometry Moon = Geometry.Parse("M 19.6 15.2 A 8.5 8.5 0 0 1 8.8 4.4 A 8.5 8.5 0 1 0 19.6 15.2 Z");
+    private static readonly Geometry Sun = Geometry.Parse("M 12 6.2 A 5.8 5.8 0 1 0 12 17.8 A 5.8 5.8 0 1 0 12 6.2 Z M 11 1 H 13 V 4 H 11 Z M 11 20 H 13 V 23 H 11 Z M 1 11 H 4 V 13 H 1 Z M 20 11 H 23 V 13 H 20 Z M 3.5 4.9 L 4.9 3.5 L 7.1 5.7 L 5.7 7.1 Z M 16.9 18.3 L 18.3 16.9 L 20.5 19.1 L 19.1 20.5 Z M 16.9 5.7 L 19.1 3.5 L 20.5 4.9 L 18.3 7.1 Z M 3.5 19.1 L 5.7 16.9 L 7.1 18.3 L 4.9 20.5 Z");
+    private readonly PathIcon themeGlyph = new() { Width = 17, Height = 17 };
+    private readonly Button themeButton = new()
+    {
+        Width = 34, Height = 34, Padding = new Thickness(0), CornerRadius = new CornerRadius(8),
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+        HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
+    };
     private readonly SolidColorBrush canvas = new();
     private readonly SolidColorBrush ink = new();
     private readonly SolidColorBrush sidebarBrush = new();
     private readonly SolidColorBrush cardBrush = new();
     private readonly SolidColorBrush rule = new();
-    private readonly SolidColorBrush titleBrush = new();
     private readonly Choice<NewsCategory>[] roots = NewsCategories.All.Where(info => info.Parent is null)
         .Select(info => new Choice<NewsCategory>(info.Label, info.Category)).ToArray();
     private FeedSource[] currentSources = [];
@@ -61,10 +67,10 @@ internal sealed class ReaderWindow : Window
         if (appearance.Visible) sidebar.Children.Add(Label(appearance.Label));
         sidebar.Children.Add(newsButton);
         sidebar.Children.Add(sourceButton);
-        sidebar.Children.Add(themeButton);
         sidebar.Children.Add(Label("Masaüstü önizleme", 12));
         newsButton.Click += (_, _) => ShowSources(false);
         sourceButton.Click += (_, _) => ShowSources(true);
+        themeButton.Content = themeGlyph;
         themeButton.Click += (_, _) => ToggleTheme();
 
         var options = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
@@ -80,7 +86,11 @@ internal sealed class ReaderWindow : Window
 
         scroll = new ScrollViewer { Content = stories };
         var header = new StackPanel { Spacing = 12, Margin = new Thickness(0, 0, 0, 14) };
-        header.Children.Add(Label("Haber arşivi", 24, bold: true));
+        var heading = Label("Haber arşivi", 24, bold: true);
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        var headingRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { heading, themeButton } };
+        Grid.SetColumn(themeButton, 1);
+        header.Children.Add(headingRow);
         header.Children.Add(options);
         header.Children.Add(status);
         var content = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Margin = new Thickness(22) };
@@ -93,7 +103,8 @@ internal sealed class ReaderWindow : Window
         layout.Children.Add(new Border { Background = sidebarBrush, Child = sidebar });
         layout.Children.Add(content);
         Grid.SetColumn(content, 1);
-        Content = OperatingSystem.IsWindows() ? WithWindowsTitle(layout) : layout;
+        // The system caption already draws Title and Icon; do not paint a second title underneath it.
+        Content = layout;
 
         ApplyTheme(store.ReadDesktopDarkMode());
         updating = true;
@@ -236,10 +247,13 @@ internal sealed class ReaderWindow : Window
         SelectTopic(NewsCategory.Security);
         ShowSources(true);
         if (stories.Children.Count != 5 || !ListsFor(NewsCategory.Security) || store.ReadDesktopDarkMode()) return false;
-        ToggleTheme();
+        if (ExtendClientAreaToDecorationsHint || Grid.GetColumn(themeButton) != 1 || themeGlyph.Data != Moon
+            || AutomationProperties.GetName(themeButton) != "Karanlık moda geç") return false;
+        themeButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if (!store.ReadDesktopDarkMode() || ActualThemeVariant != ThemeVariant.Dark || Equals(canvas.Color, Color.Parse("#F4F1EA"))
-            || stories.Children.Count != 5) return false;
-        ToggleTheme();
+            || stories.Children.Count != 5 || themeGlyph.Data != Sun
+            || AutomationProperties.GetName(themeButton) != "Aydınlık moda geç") return false;
+        themeButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         return !store.ReadDesktopDarkMode() && ActualThemeVariant == ThemeVariant.Light
             && store.ReadSource(FeedSource.Microsoft) is { Enabled: true, Automatic: true }
             && store.ReadAppearance() == new AppearanceSettings(true, "Test label");
@@ -277,31 +291,6 @@ internal sealed class ReaderWindow : Window
     private static TextBlock Label(string text, double size = 14, bool bold = false) =>
         new() { Text = text, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap };
 
-    private Grid WithWindowsTitle(Control layout)
-    {
-        const int height = 40;
-        ExtendClientAreaToDecorationsHint = true;
-        ExtendClientAreaTitleBarHeightHint = height;
-        WindowDecorations = WindowDecorations.Full;
-        using var iconStream = DesktopApp.OpenIcon();
-        var iconImage = new Avalonia.Media.Imaging.Bitmap(iconStream);
-        Closed += (_, _) => iconImage.Dispose();
-        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            Margin = new Thickness(16, 0), VerticalAlignment = VerticalAlignment.Center };
-        brand.Children.Add(new Image { Source = iconImage, Width = 20, Height = 20 });
-        brand.Children.Add(new TextBlock { Text = "CTI", VerticalAlignment = VerticalAlignment.Center,
-            FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ink });
-        var title = new Border
-        {
-            Background = titleBrush, BorderBrush = rule, BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = brand
-        };
-        WindowDecorationProperties.SetElementRole(title, WindowDecorationsElementRole.TitleBar);
-        var frame = new Grid { RowDefinitions = new RowDefinitions($"{height},*"), Children = { title, layout } };
-        Grid.SetRow(layout, 1);
-        return frame;
-    }
-
     private void ToggleTheme()
     {
         var next = !dark;
@@ -323,7 +312,9 @@ internal sealed class ReaderWindow : Window
         sidebarBrush.Color = Color.Parse(useDark ? "#222926" : "#E8E3D8");
         cardBrush.Color = Color.Parse(useDark ? "#242A28" : "#FFFCF7");
         rule.Color = Color.Parse(useDark ? "#3B4842" : "#DAD5C8");
-        titleBrush.Color = Color.Parse(useDark ? "#202824" : "#EBE7DD");
-        themeButton.Content = useDark ? "Açık moda geç" : "Karanlık moda geç";
+        themeGlyph.Data = useDark ? Sun : Moon;
+        var action = useDark ? "Aydınlık moda geç" : "Karanlık moda geç";
+        ToolTip.SetTip(themeButton, action);
+        AutomationProperties.SetName(themeButton, action);
     }
 }

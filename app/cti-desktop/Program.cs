@@ -21,11 +21,9 @@ internal static class Program
 
 internal sealed class DesktopApp : Application
 {
-    internal static Stream OpenIcon() => AssetLoader.Open(new Uri("avares://CtiDesktop/Assets/cti.png"));
-
     internal static WindowIcon LoadIcon()
     {
-        using var image = OpenIcon();
+        using var image = AssetLoader.Open(new Uri("avares://CtiDesktop/Assets/cti.png"));
         return new WindowIcon(image);
     }
 
