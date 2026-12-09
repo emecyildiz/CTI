@@ -37,3 +37,8 @@ installers or publish a release.
 
 The desktop CI builds the preview and opens and closes a window using a
 disposable archive. This is not a test of an installer or final packaging.
+
+The icon source is [Assets/cti.svg](Assets/cti.svg). To regenerate the
+checked-in window PNG and Windows ICO after editing it, run
+`node scripts/build-cti-desktop-icon.cjs` from the repository root with
+Sharp available (optionally set `CTI_SHARP_MODULE` to the local module path).

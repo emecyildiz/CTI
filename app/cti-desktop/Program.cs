@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using CtiCore;
@@ -19,6 +21,14 @@ internal static class Program
 
 internal sealed class DesktopApp : Application
 {
+    internal static Stream OpenIcon() => AssetLoader.Open(new Uri("avares://CtiDesktop/Assets/cti.png"));
+
+    internal static WindowIcon LoadIcon()
+    {
+        using var image = OpenIcon();
+        return new WindowIcon(image);
+    }
+
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Light;
@@ -47,6 +57,7 @@ internal sealed class DesktopApp : Application
                     desktop.MainWindow = new Avalonia.Controls.Window
                     {
                         Title = "CTI",
+                        Icon = LoadIcon(),
                         Width = 510,
                         Height = 170,
                         Content = new Avalonia.Controls.TextBlock

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>CTI — Signal</title>
+  <defs>
+    <linearGradient id="tile" x2=".88" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#254841"/>
+      <stop offset="1" stop-color="#102924"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="236" height="236" rx="56" fill="url(#tile)"/>
+  <rect x="13" y="13" width="230" height="230" rx="53" fill="none" stroke="#69867A" stroke-opacity=".34" stroke-width="3"/>
+  <path d="M193 120a68 68 0 1 1-50-58" fill="none" stroke="#EDE8CF" stroke-width="14" stroke-linecap="round"/>
+  <path d="M162 118a36 36 0 1 1-41-25" fill="none" stroke="#83B7A6" stroke-width="10" stroke-linecap="round"/>
+  <path d="m128 128 47-47" fill="none" stroke="#F3C478" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="128" cy="128" r="10" fill="#F3C478"/>
+  <circle cx="177" cy="79" r="12" fill="#F3C478"/>
+</svg>

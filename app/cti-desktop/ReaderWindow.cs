@@ -47,6 +47,7 @@ internal sealed class ReaderWindow : Window
     {
         this.store = store;
         Title = "CTI";
+        Icon = DesktopApp.LoadIcon();
         Width = 1050;
         Height = 740;
         MinWidth = 620;
@@ -282,11 +283,18 @@ internal sealed class ReaderWindow : Window
         ExtendClientAreaToDecorationsHint = true;
         ExtendClientAreaTitleBarHeightHint = height;
         WindowDecorations = WindowDecorations.Full;
+        using var iconStream = DesktopApp.OpenIcon();
+        var iconImage = new Avalonia.Media.Imaging.Bitmap(iconStream);
+        Closed += (_, _) => iconImage.Dispose();
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
+            Margin = new Thickness(16, 0), VerticalAlignment = VerticalAlignment.Center };
+        brand.Children.Add(new Image { Source = iconImage, Width = 20, Height = 20 });
+        brand.Children.Add(new TextBlock { Text = "CTI", VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ink });
         var title = new Border
         {
             Background = titleBrush, BorderBrush = rule, BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = new TextBlock { Text = "CTI", Margin = new Thickness(18, 0), VerticalAlignment = VerticalAlignment.Center,
-                FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ink }
+            Child = brand
         };
         WindowDecorationProperties.SetElementRole(title, WindowDecorationsElementRole.TitleBar);
         var frame = new Grid { RowDefinitions = new RowDefinitions($"{height},*"), Children = { title, layout } };
