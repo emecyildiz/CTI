@@ -11,10 +11,17 @@ internal sealed class DesktopFixture : IDisposable
     private const string FakeExcerpt = "Desktop fixture RSS excerpt.";
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("cti-desktop-smoke-");
     private readonly FixtureHandler handler = new();
+    private readonly FeedFixtureHandler feedHandler = new();
     public HttpClient Transport { get; }
+    public HttpClient FeedTransport { get; }
     public int RequestCount => handler.RequestCount;
+    public int FeedRequestCount => feedHandler.RequestCount;
 
-    public DesktopFixture() => Transport = new HttpClient(handler);
+    public DesktopFixture()
+    {
+        Transport = new HttpClient(handler);
+        FeedTransport = new HttpClient(feedHandler);
+    }
 
     public ArticleStore OpenArchive()
     {
@@ -33,9 +40,41 @@ internal sealed class DesktopFixture : IDisposable
     public void Dispose()
     {
         Transport.Dispose();
+        FeedTransport.Dispose();
         foreach (var name in new[] { "articles.sqlite3", "articles.sqlite3-wal", "articles.sqlite3-shm", "articles.sqlite3-journal" })
             File.Delete(Path.Combine(directory.FullName, name));
         directory.Delete();
+    }
+
+    private sealed class FeedFixtureHandler : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (request.Method != HttpMethod.Get || request.RequestUri != FeedSource.BleepingComputer.FeedUri)
+                throw new InvalidOperationException("Unexpected desktop RSS request.");
+            RequestCount++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    <rss version="2.0">
+                      <channel>
+                        <item>
+                          <title>Desktop RSS fixture</title>
+                          <link>https://www.bleepingcomputer.com/news/security/desktop-feed-fixture/</link>
+                          <description>Disposable RSS excerpt.</description>
+                        </item>
+                        <item>
+                          <title>Unrelated story</title>
+                          <link>https://www.bleepingcomputer.com/news/technology/desktop-other-section/</link>
+                        </item>
+                      </channel>
+                    </rss>
+                    """)
+            });
+        }
     }
 
     private sealed class FixtureHandler : HttpMessageHandler

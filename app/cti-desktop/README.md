@@ -1,7 +1,7 @@
 # CTI Desktop preview
 
 The desktop reader opens directly in a window. It does not start ASP.NET,
-bind to localhost, or fetch news. Clicking a publisher link
+bind to localhost, or start a background collector. Clicking a publisher link
 deliberately opens that HTTPS URL in the system browser.
 
 Run with the .NET 10 SDK from the repository root:
@@ -13,10 +13,14 @@ dotnet run --project app/cti-desktop/CtiDesktop.csproj
 Stop the browser preview first. Both programs use the same per-user Core
 data directory (on Windows, `%LOCALAPPDATA%\Emecworks\CTI-Core`). No import,
 reset, or copying is needed. The desktop preview reads the SQLite archive
-and saved summaries and source policies. In **Ayarlar**, you can edit, hide
+and saved summaries. In **Kaynakları yönet**, choose a topic, turn on a
+publisher and select **Haberleri getir**. The source card reports the latest
+attempt. Turning a source off stops further collection without removing its
+saved news. There is no automatic collection in the desktop preview yet.
+In **Ayarlar**, you can edit, hide
 or restore the sidebar subtitle and choose the theme. The moon/sun shortcut
-changes the same saved preference. Collection, editing source policies,
-and resetting data remain in the browser preview for now.
+changes the same saved preference. Resetting data remains in the browser
+preview for now.
 
 **Ayarlar → Türkçe AI özeti · Gemini** accepts a session-only API key. It
 does not validate the key with a network request when you save it. After

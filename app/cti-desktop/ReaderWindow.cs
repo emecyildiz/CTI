@@ -27,7 +27,7 @@ internal sealed partial class ReaderWindow : Window
     private readonly TextBlock status = new();
     private readonly StackPanel paging = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button newsButton = new() { Content = "Haberler" };
-    private readonly Button sourceButton = new() { Content = "Kaynak durumları" };
+    private readonly Button sourceButton = new() { Content = "Kaynakları yönet" };
     private readonly Button settingsButton = new() { Content = "Ayarlar" };
     private readonly TextBlock sidebarLabel = Label("");
     private readonly TextBlock heading = Label("Haber arşivi", 24, bold: true);
@@ -54,12 +54,16 @@ internal sealed partial class ReaderWindow : Window
     private Section section;
     private bool dark;
 
-    public ReaderWindow(ArticleStore store, HttpClient sessionTransport)
+    public ReaderWindow(ArticleStore store, HttpClient sessionTransport, HttpClient feedTransport)
     {
         this.store = store;
         summaries = new SummaryCoordinator(store, null, TimeProvider.System, sessionTransport);
+        collection = new CollectionCoordinator(store, new FeedClient(feedTransport), TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CollectionCoordinator>.Instance);
         Closed += (_, _) =>
         {
+            collectionLifetime.Cancel();
+            collectionLifetime.Dispose();
             summaries.Configure("disconnect", null);
             summaryRequest?.Cancel();
             apiKeyInput.Text = "";
@@ -171,7 +175,7 @@ internal sealed partial class ReaderWindow : Window
         heading.Text = section switch
         {
             Section.Settings => "Ayarlar",
-            Section.Sources => "Kaynak durumları",
+            Section.Sources => "Kaynakları yönet",
             _ => "Haber arşivi"
         };
         options.IsVisible = section != Section.Settings;
@@ -199,13 +203,7 @@ internal sealed partial class ReaderWindow : Window
             }
             if (section == Section.Sources)
             {
-                status.Text = "Mevcut kaynak tercihleri · Bu önizlemede yalnızca görüntülenir.";
-                foreach (var source in currentSources)
-                {
-                    var state = store.ReadSource(source);
-                    stories.Children.Add(Card(Label(source.Name, bold: true),
-                        Label(state.Enabled ? state.Automatic ? "Açık · Otomatik" : "Açık · Elle" : "Kapalı", 13)));
-                }
+                RenderSources();
                 return;
             }
 
