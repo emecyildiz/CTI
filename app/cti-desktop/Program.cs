@@ -50,7 +50,8 @@ internal sealed class DesktopApp : Application
                     try
                     {
                         passed = window.CheckFixture() && await window.CheckGeminiFixture(fixture)
-                            && await window.CheckSourceFixture(fixture) && await window.CheckDailyFixture(fixture);
+                            && await window.CheckSourceFixture(fixture) && await window.CheckDailyFixture(fixture)
+                            && await window.CheckResetFixture();
                     }
                     catch (Exception ex)
                     {

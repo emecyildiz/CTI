@@ -25,8 +25,11 @@ including a failed or manual attempt. Manual refresh remains available without
 waiting. RSS collection never calls Gemini.
 In **Ayarlar**, you can edit, hide
 or restore the sidebar subtitle and choose the theme. The moon/sun shortcut
-changes the same saved preference. Resetting data remains in the browser
-preview for now.
+changes the same saved preference. **Yerel verileri sıfırla** requires
+typing `SIFIRLA` before clearing the shared Core archive, cached summaries,
+source preferences and appearance. It forgets the active Gemini key and
+turns off daily collection. It does not change a Self-Hosted installation,
+the private VPS, or backups.
 
 **Ayarlar → Türkçe AI özeti · Gemini** accepts a session-only API key. It
 does not validate the key with a network request when you save it. After
@@ -47,8 +50,10 @@ download. When more than one CPU architecture is supported on an OS,
 label each asset accordingly (for example `macOS — Apple Silicon` versus
 `macOS — Intel`). Bundle the .NET runtime so users do not have to install it.
 
-Target a Windows installer, a macOS app bundle in a DMG, and a Linux desktop
-package. Publish checksums with the assets. Do not advertise an OS or CPU
+Target a full Windows installer (no second application download), a macOS
+app bundle in a DMG, and a Linux desktop package. Start with local topic
+selection; do not require separate category downloads in the first release.
+Publish checksums with the assets. Do not advertise an OS or CPU
 architecture as supported until the packaged app has been installed and
 started on that target. Public installers should cover platform signing
 requirements, including macOS notarization. This preview does not create
