@@ -1,14 +1,22 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using CtiCore;
 
 namespace CtiDesktop;
 
 internal sealed class ReaderWindow : Window
 {
+    private sealed record Choice<T>(string Label, T Value)
+    {
+        public override string ToString() => Label;
+    }
+
     private readonly ArticleStore store;
     private readonly ComboBox groups = new();
     private readonly ComboBox topics = new();
@@ -20,23 +28,31 @@ internal sealed class ReaderWindow : Window
     private readonly StackPanel paging = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button newsButton = new() { Content = "Haberler" };
     private readonly Button sourceButton = new() { Content = "Kaynak durumları" };
-    private readonly CategoryInfo[] roots = NewsCategories.All.Where(info => info.Parent is null).ToArray();
-    private CategoryInfo[] currentTopics = [];
+    private readonly Button themeButton = new();
+    private readonly SolidColorBrush canvas = new();
+    private readonly SolidColorBrush ink = new();
+    private readonly SolidColorBrush sidebarBrush = new();
+    private readonly SolidColorBrush cardBrush = new();
+    private readonly SolidColorBrush rule = new();
+    private readonly SolidColorBrush titleBrush = new();
+    private readonly Choice<NewsCategory>[] roots = NewsCategories.All.Where(info => info.Parent is null)
+        .Select(info => new Choice<NewsCategory>(info.Label, info.Category)).ToArray();
     private FeedSource[] currentSources = [];
     private int page = 1;
     private bool updating;
     private bool sourceView;
+    private bool dark;
 
     public ReaderWindow(ArticleStore store)
     {
         this.store = store;
-        Title = "CTI — Masaüstü Önizleme";
+        Title = "CTI";
         Width = 1050;
         Height = 740;
         MinWidth = 620;
         MinHeight = 430;
-        Background = Tone("#F4F1EA");
-        Foreground = Tone("#252D29");
+        Background = canvas;
+        Foreground = ink;
 
         var appearance = store.ReadAppearance();
         var sidebar = new StackPanel { Spacing = 10, Margin = new Thickness(16, 24) };
@@ -44,19 +60,21 @@ internal sealed class ReaderWindow : Window
         if (appearance.Visible) sidebar.Children.Add(Label(appearance.Label));
         sidebar.Children.Add(newsButton);
         sidebar.Children.Add(sourceButton);
+        sidebar.Children.Add(themeButton);
         sidebar.Children.Add(Label("Masaüstü önizleme", 12));
         newsButton.Click += (_, _) => ShowSources(false);
         sourceButton.Click += (_, _) => ShowSources(true);
+        themeButton.Click += (_, _) => ToggleTheme();
 
         var options = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
         options.Children.Add(Field("Ana bölüm", groups));
         options.Children.Add(Field("Alt konu", topics));
         options.Children.Add(Field("Yayıncı", sources));
         options.Children.Add(Field("Başlık", search));
-        groups.ItemsSource = roots.Select(info => info.Label).ToArray();
-        groups.SelectionChanged += (_, _) => { if (!updating) ChangeGroup(); };
-        topics.SelectionChanged += (_, _) => { if (!updating) ChangeTopic(); };
-        sources.SelectionChanged += (_, _) => { if (!updating) RestartPage(); };
+        groups.ItemsSource = roots;
+        groups.SelectionChanged += (_, e) => { if (!updating && e.Source == groups) ChangeGroup(); };
+        topics.SelectionChanged += (_, e) => { if (!updating && e.Source == topics) ChangeTopic(); };
+        sources.SelectionChanged += (_, e) => { if (!updating && e.Source == sources) RestartPage(); };
         search.TextChanged += (_, _) => { if (!updating) RestartPage(); };
 
         scroll = new ScrollViewer { Content = stories };
@@ -71,25 +89,37 @@ internal sealed class ReaderWindow : Window
         content.Children.Add(paging);
         Grid.SetRow(paging, 2);
         var layout = new Grid { ColumnDefinitions = new ColumnDefinitions("165,*") };
-        layout.Children.Add(new Border { Background = Tone("#E8E3D8"), Child = sidebar });
+        layout.Children.Add(new Border { Background = sidebarBrush, Child = sidebar });
         layout.Children.Add(content);
         Grid.SetColumn(content, 1);
-        Content = layout;
+        Content = OperatingSystem.IsWindows() ? WithWindowsTitle(layout) : layout;
 
+        ApplyTheme(store.ReadDesktopDarkMode());
         updating = true;
-        groups.SelectedIndex = 0;
+        groups.SelectedItem = roots[0];
         ChangeGroup(preferred: NewsCategory.Security);
     }
 
-    private CategoryInfo Group => roots[Math.Max(0, groups.SelectedIndex)];
-    private NewsCategory Category => topics.SelectedIndex > 0 ? currentTopics[topics.SelectedIndex - 1].Category : Group.Category;
+    private NewsCategory Group => (groups.SelectedItem as Choice<NewsCategory> ?? roots[0]).Value;
+    private NewsCategory Category
+    {
+        get
+        {
+            var group = Group;
+            var selected = (topics.SelectedItem as Choice<NewsCategory>)?.Value;
+            return selected is { } topic && NewsCategories.Get(topic).Parent == group ? topic : group;
+        }
+    }
 
     private void ChangeGroup(NewsCategory? preferred = null)
     {
         updating = true;
-        currentTopics = NewsCategories.All.Where(info => info.Parent == Group.Category).ToArray();
-        topics.ItemsSource = new[] { "Tümü" }.Concat(currentTopics.Select(info => info.Label)).ToArray();
-        topics.SelectedIndex = Array.FindIndex(currentTopics, info => info.Category == preferred) + 1;
+        var group = Group;
+        var choices = new[] { new Choice<NewsCategory>("Tümü", group) }.Concat(NewsCategories.All
+            .Where(info => info.Parent == group).Select(info => new Choice<NewsCategory>(info.Label, info.Category))).ToArray();
+        topics.SelectedItem = null;
+        topics.ItemsSource = choices;
+        topics.SelectedItem = choices.FirstOrDefault(choice => choice.Value == preferred) ?? choices[0];
         updating = false;
         ChangeTopic();
     }
@@ -97,9 +127,14 @@ internal sealed class ReaderWindow : Window
     private void ChangeTopic()
     {
         updating = true;
-        currentSources = FeedSource.Catalog.Where(source => NewsCategories.Includes(Category, source.Category)).ToArray();
-        sources.ItemsSource = new[] { "Tüm kaynaklar" }.Concat(currentSources.Select(s => s.Name)).ToArray();
-        sources.SelectedIndex = 0;
+        var category = Category;
+        currentSources = FeedSource.Catalog.Where(source => category == Group
+            ? NewsCategories.Includes(category, source.Category)
+            : source.Category == category).ToArray();
+        var all = new Choice<FeedSource?>("Bu konudaki tüm yayıncılar", null);
+        sources.SelectedItem = null;
+        sources.ItemsSource = new[] { all }.Concat(currentSources.Select(s => new Choice<FeedSource?>(s.Name, s))).ToArray();
+        sources.SelectedItem = all;
         updating = false;
         RestartPage();
     }
@@ -137,7 +172,8 @@ internal sealed class ReaderWindow : Window
                 return;
             }
 
-            var filter = sources.SelectedIndex > 0 ? currentSources[sources.SelectedIndex - 1] : null;
+            var picked = (sources.SelectedItem as Choice<FeedSource?>)?.Value;
+            var filter = picked is not null && currentSources.Contains(picked) ? picked : null;
             string title = (search.Text ?? "").Trim();
             if (title.Length > NewsQuery.MaxTitleLength || title.Any(char.IsControl))
             {
@@ -183,12 +219,37 @@ internal sealed class ReaderWindow : Window
 
     internal bool CheckFixture()
     {
-        if (stories.Children.Count != 12 || !status.Text!.Contains("Sayfa 1 / 2")) return false;
+        if (stories.Children.Count != 12 || !status.Text!.Contains("Sayfa 1 / 2") || !ListsFor(NewsCategory.Security)) return false;
         paging.Children.OfType<Button>().Single(b => Equals(b.Content, "Sonraki")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
         if (stories.Children.Count != 1 || !status.Text!.Contains("Sayfa 2 / 2")) return false;
+        sources.SelectedItem = ((IEnumerable<Choice<FeedSource?>>)sources.ItemsSource!).First(choice => choice.Value == FeedSource.Microsoft);
+        SelectTopic(NewsCategory.Technology);
+        if (!ListsFor(NewsCategory.Technology) || page != 1 || stories.Children.Count != 0) return false;
+        SelectTopic(NewsCategory.ScienceTechnology);
+        if (!ListsFor(NewsCategory.ScienceTechnology) || stories.Children.Count != 12) return false;
+        groups.SelectedItem = roots.Single(root => root.Value == NewsCategory.Space);
+        if (!ListsFor(NewsCategory.Space)) return false;
+        SelectTopic(NewsCategory.Astronomy);
+        if (!ListsFor(NewsCategory.Astronomy)) return false;
+        groups.SelectedItem = roots.Single(root => root.Value == NewsCategory.ScienceTechnology);
+        SelectTopic(NewsCategory.Security);
         ShowSources(true);
-        return stories.Children.Count == 5 && store.ReadSource(FeedSource.Microsoft) is { Enabled: true, Automatic: true }
+        if (stories.Children.Count != 5 || !ListsFor(NewsCategory.Security) || store.ReadDesktopDarkMode()) return false;
+        ToggleTheme();
+        if (!store.ReadDesktopDarkMode() || ActualThemeVariant != ThemeVariant.Dark || Equals(canvas.Color, Color.Parse("#F4F1EA"))
+            || stories.Children.Count != 5) return false;
+        ToggleTheme();
+        return !store.ReadDesktopDarkMode() && ActualThemeVariant == ThemeVariant.Light
+            && store.ReadSource(FeedSource.Microsoft) is { Enabled: true, Automatic: true }
             && store.ReadAppearance() == new AppearanceSettings(true, "Test label");
+
+        void SelectTopic(NewsCategory category) =>
+            topics.SelectedItem = ((IEnumerable<Choice<NewsCategory>>)topics.ItemsSource!).Single(choice => choice.Value == category);
+
+        bool ListsFor(NewsCategory category) =>
+            Category == category && (sources.SelectedItem as Choice<FeedSource?>)?.Value is null
+            && ((IEnumerable<Choice<FeedSource?>>)sources.ItemsSource!).Skip(1).Select(choice => choice.Value)
+                .SequenceEqual(FeedSource.Catalog.Where(source => NewsCategories.Includes(category, source.Category)));
     }
 
     private void AddPage(string label, int next, bool enabled)
@@ -204,15 +265,57 @@ internal sealed class ReaderWindow : Window
         return new StackPanel { Spacing = 4, Children = { Label(name, 12), control } };
     }
 
-    private static Border Card(params Control[] controls)
+    private Border Card(params Control[] controls)
     {
         var content = new StackPanel { Spacing = 6 };
         foreach (var control in controls) content.Children.Add(control);
-        return new Border { Background = Tone("#FFFCF7"), BorderBrush = Tone("#DAD5C8"), BorderThickness = new Thickness(1),
+        return new Border { Background = cardBrush, BorderBrush = rule, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(14), Child = content };
     }
 
     private static TextBlock Label(string text, double size = 14, bool bold = false) =>
         new() { Text = text, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap };
-    private static IBrush Tone(string hex) => new SolidColorBrush(Color.Parse(hex));
+
+    private Grid WithWindowsTitle(Control layout)
+    {
+        const int height = 40;
+        ExtendClientAreaToDecorationsHint = true;
+        ExtendClientAreaTitleBarHeightHint = height;
+        WindowDecorations = WindowDecorations.Full;
+        var title = new Border
+        {
+            Background = titleBrush, BorderBrush = rule, BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = new TextBlock { Text = "CTI", Margin = new Thickness(18, 0), VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = ink }
+        };
+        WindowDecorationProperties.SetElementRole(title, WindowDecorationsElementRole.TitleBar);
+        var frame = new Grid { RowDefinitions = new RowDefinitions($"{height},*"), Children = { title, layout } };
+        Grid.SetRow(layout, 1);
+        return frame;
+    }
+
+    private void ToggleTheme()
+    {
+        var next = !dark;
+        try { store.SaveDesktopDarkMode(next); }
+        catch (Microsoft.Data.Sqlite.SqliteException)
+        {
+            status.Text = "Tema kaydedilemedi. Biraz bekleyip tekrar dene.";
+            return;
+        }
+        ApplyTheme(next);
+    }
+
+    private void ApplyTheme(bool useDark)
+    {
+        dark = useDark;
+        Application.Current!.RequestedThemeVariant = useDark ? ThemeVariant.Dark : ThemeVariant.Light;
+        canvas.Color = Color.Parse(useDark ? "#181C1B" : "#F4F1EA");
+        ink.Color = Color.Parse(useDark ? "#F0EEE7" : "#252D29");
+        sidebarBrush.Color = Color.Parse(useDark ? "#222926" : "#E8E3D8");
+        cardBrush.Color = Color.Parse(useDark ? "#242A28" : "#FFFCF7");
+        rule.Color = Color.Parse(useDark ? "#3B4842" : "#DAD5C8");
+        titleBrush.Color = Color.Parse(useDark ? "#202824" : "#EBE7DD");
+        themeButton.Content = useDark ? "Açık moda geç" : "Karanlık moda geç";
+    }
 }

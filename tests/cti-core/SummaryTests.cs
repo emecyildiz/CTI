@@ -166,6 +166,7 @@ internal static class SummaryTests
                 var token = Token(page);
                 await Configure(browser, token, "connect", FakeAuthKey);
                 store.SaveAppearance(new(false, "Test caption"));
+                store.SaveDesktopDarkMode(true);
                 store.SetCollectionPolicy(FeedSource.Microsoft, enabled: false, automatic: false);
                 store.SetCollectionPolicy(FeedSource.Krebs, enabled: true, automatic: true);
                 var oldRevision = store.ReadSource(FeedSource.Krebs).Revision;
@@ -173,11 +174,11 @@ internal static class SummaryTests
                 Check((await Reset("wrong", token)).Status == 400
                     && (await Reset("SIFIRLA", "bad-token")).Status == 400
                     && (await Reset("SIFIRLA", token, "https://example.test")).Status == 400
-                    && store.Latest().Count == 3, "Reset needs explicit confirmation, antiforgery and same origin.");
+                    && store.Latest().Count == 3 && store.ReadDesktopDarkMode(), "Reset needs explicit confirmation, antiforgery and same origin.");
                 var reset = await Reset("SIFIRLA", token);
                 Check(reset == (303, "/?view=settings&reset=done#reset-heading")
                     && store.Latest().Count == 0 && store.ReadSummaryInput(Chosen) is null
-                    && store.ReadAppearance() == AppearanceSettings.Default
+                    && store.ReadAppearance() == AppearanceSettings.Default && !store.ReadDesktopDarkMode()
                     && FeedSource.Catalog.All(s => store.ReadSource(s) is { Automatic: false, LastAttempt: null, LastSuccess: null } state
                         && state.Enabled == s.EnabledByDefault)
                     && Is(await Post(browser, token, Other), "disabled") && api == 5,

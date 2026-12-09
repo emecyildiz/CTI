@@ -58,6 +58,10 @@ internal sealed class ArticleStore
                 show_label INTEGER NOT NULL CHECK (show_label IN (0, 1)),
                 label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND {AppearanceSettings.MaxLabelLength})
             );
+            CREATE TABLE IF NOT EXISTS desktop_theme (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                dark INTEGER NOT NULL CHECK (dark IN (0, 1))
+            );
             CREATE TABLE IF NOT EXISTS reset_marker (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 generation INTEGER NOT NULL
@@ -279,6 +283,7 @@ internal sealed class ArticleStore
             DELETE FROM article_summaries;
             DELETE FROM articles;
             DELETE FROM appearance_settings;
+            DELETE FROM desktop_theme;
             UPDATE reset_marker SET generation = generation + 1 WHERE id = 1;
             UPDATE source_state SET enabled = 0, automatic = 0, revision = revision + 1,
                 last_attempt = NULL, last_success = NULL, last_succeeded = NULL, last_added = NULL;
@@ -292,6 +297,23 @@ internal sealed class ArticleStore
             cmd.ExecuteNonQuery();
         }
         tx.Commit();
+    }
+
+    public bool ReadDesktopDarkMode()
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT dark FROM desktop_theme WHERE id = 1;";
+        return cmd.ExecuteScalar() is 1L;
+    }
+
+    public void SaveDesktopDarkMode(bool dark)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "INSERT INTO desktop_theme VALUES (1, $dark) ON CONFLICT (id) DO UPDATE SET dark = excluded.dark;";
+        cmd.Parameters.AddWithValue("$dark", dark);
+        cmd.ExecuteNonQuery();
     }
 
     public void SaveAppearance(AppearanceSettings settings)
