@@ -56,8 +56,32 @@ selection; do not require separate category downloads in the first release.
 Publish checksums with the assets. Do not advertise an OS or CPU
 architecture as supported until the packaged app has been installed and
 started on that target. Public installers should cover platform signing
-requirements, including macOS notarization. This preview does not create
-installers or publish a release.
+requirements, including macOS notarization. This preview does not publish
+a release.
+
+### Local Windows x64 installer preview
+
+Use .NET 10, PowerShell 7 and the [Inno Setup](https://jrsoftware.org/inno-setup/)
+command-line compiler. From the repository root:
+
+```powershell
+./scripts/build-cti-desktop-windows.ps1 -Version 0.1.0-preview.1 -OutputDirectory ./dist/CTI-Desktop-Windows-Setup -VerifyInstall
+```
+
+Pass `-InnoCompiler` if `ISCC.exe` is not on PATH. The builder creates a
+versioned setup EXE and SHA-256 file, without uploading anything. The local
+preview is unsigned. It embeds the Windows x64 application and its .NET
+runtime; it does not download files during setup or request administrator
+access. Install files default to `%LOCALAPPDATA%\Programs\Emecworks\CTI`;
+the existing `%LOCALAPPDATA%\Emecworks\CTI-Core` data directory is separate
+and is not removed by the uninstaller. The installer offers an optional
+desktop shortcut. Topic selection and the sign-in background option are
+not in this preview yet.
+
+`-VerifyInstall` additionally compiles a temporary installer with a separate
+identity and no public shortcuts or uninstall registration, installs in a
+temporary location, starts the installed app with synthetic test data, and
+tests uninstall. It does not install the public preview into your profile.
 
 Installer work includes a separate, off-by-default **Start CTI in the
 background at sign-in** choice. It must register an ordinary per-user
