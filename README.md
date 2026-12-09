@@ -47,6 +47,12 @@ upgrade or remove an old n8n-based installation or connect to the private VPS.
 
 See [Core usage, build and test instructions](app/cti-core/README.md).
 
+## Desktop migration
+
+The separate [CTI Desktop preview](app/cti-desktop/README.md) opens the same
+Core archive in an Avalonia window, with no loopback server. It does not
+replace the current browser preview or change the legacy Self-Hosted release.
+
 ## Older n8n-based edition
 
 The original installer, Compose files, workflows and recovery tools are retained

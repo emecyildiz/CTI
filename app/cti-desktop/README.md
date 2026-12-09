@@ -1,0 +1,36 @@
+# CTI Desktop preview
+
+The desktop reader opens directly in a window. It does not start ASP.NET,
+bind to localhost, or request news or Gemini data. Clicking a publisher link
+deliberately opens that HTTPS URL in the system browser.
+
+Run with the .NET 10 SDK from the repository root:
+
+```sh
+dotnet run --project app/cti-desktop/CtiDesktop.csproj
+```
+
+Stop the browser preview first. Both programs use the same per-user Core
+data directory (on Windows, `%LOCALAPPDATA%\Emecworks\CTI-Core`). No import,
+reset, or copying is needed. The desktop preview reads the SQLite archive
+and saved summaries, source policies, and appearance. Collection, editing
+settings, reset, and generating new summaries remain in the browser preview
+for now. The legacy n8n edition and private VPS are separate.
+
+## Release downloads
+
+Plan **one Desktop release** with clearly labeled assets for **Windows**,
+**macOS**, and **Linux**, not separate public repositories or a combined
+download. When more than one CPU architecture is supported on an OS,
+label each asset accordingly (for example `macOS — Apple Silicon` versus
+`macOS — Intel`). Bundle the .NET runtime so users do not have to install it.
+
+Target a Windows installer, a macOS app bundle in a DMG, and a Linux desktop
+package. Publish checksums with the assets. Do not advertise an OS or CPU
+architecture as supported until the packaged app has been installed and
+started on that target. Public installers should cover platform signing
+requirements, including macOS notarization. This preview does not create
+installers or publish a release.
+
+The desktop CI builds the preview and opens and closes a window using a
+disposable archive. This is not a test of an installer or final packaging.

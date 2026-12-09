@@ -1,0 +1,56 @@
+name: Validate CTI Desktop
+
+on:
+  push:
+    branches: ['public-core/rss-first']
+    paths:
+      - 'app/cti-desktop/**'
+      - 'app/cti-core/**'
+      - '.github/workflows/cti-desktop-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop preview / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15, ubuntu-24.04]
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        id: setup
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build with the installed .NET 10 SDK
+        shell: pwsh
+        env:
+          CTI_SDK_VERSION: ${{ steps.setup.outputs.dotnet-version }}
+        run: |
+          if ($env:CTI_SDK_VERSION -notmatch '^10\.0\.\d+$') { throw 'Unexpected .NET SDK version.' }
+          $sdkDirectory = Join-Path $env:RUNNER_TEMP 'cti-desktop-sdk'
+          New-Item -ItemType Directory -Path $sdkDirectory | Out-Null
+          Set-Location -LiteralPath $sdkDirectory
+          dotnet new globaljson --sdk-version $env:CTI_SDK_VERSION --roll-forward disable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $project = Join-Path $env:GITHUB_WORKSPACE 'app/cti-desktop/CtiDesktop.csproj'
+          $output = Join-Path $env:RUNNER_TEMP 'cti-desktop'
+          dotnet build $project -c Release -o $output --warnaserror -p:NuGetAuditMode=all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Open a desktop window and verify the archive
+        shell: pwsh
+        run: |
+          $dll = Join-Path $env:RUNNER_TEMP 'cti-desktop/CtiDesktop.dll'
+          if ($IsLinux) { xvfb-run -a dotnet $dll --smoke-test }
+          else { dotnet $dll --smoke-test }
+          exit $LASTEXITCODE
