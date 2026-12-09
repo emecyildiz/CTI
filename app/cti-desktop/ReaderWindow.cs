@@ -9,8 +9,9 @@ using CtiCore;
 
 namespace CtiDesktop;
 
-internal sealed class ReaderWindow : Window
+internal sealed partial class ReaderWindow : Window
 {
+    private enum Section { News, Sources, Settings }
     private sealed record Choice<T>(string Label, T Value)
     {
         public override string ToString() => Label;
@@ -27,6 +28,10 @@ internal sealed class ReaderWindow : Window
     private readonly StackPanel paging = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
     private readonly Button newsButton = new() { Content = "Haberler" };
     private readonly Button sourceButton = new() { Content = "Kaynak durumları" };
+    private readonly Button settingsButton = new() { Content = "Ayarlar" };
+    private readonly TextBlock sidebarLabel = Label("");
+    private readonly TextBlock heading = Label("Haber arşivi", 24, bold: true);
+    private readonly WrapPanel options = new() { ItemSpacing = 8, LineSpacing = 8 };
     private static readonly Geometry Moon = Geometry.Parse("M 19.6 15.2 A 8.5 8.5 0 0 1 8.8 4.4 A 8.5 8.5 0 1 0 19.6 15.2 Z");
     private static readonly Geometry Sun = Geometry.Parse("M 12 6.2 A 5.8 5.8 0 1 0 12 17.8 A 5.8 5.8 0 1 0 12 6.2 Z M 11 1 H 13 V 4 H 11 Z M 11 20 H 13 V 23 H 11 Z M 1 11 H 4 V 13 H 1 Z M 20 11 H 23 V 13 H 20 Z M 3.5 4.9 L 4.9 3.5 L 7.1 5.7 L 5.7 7.1 Z M 16.9 18.3 L 18.3 16.9 L 20.5 19.1 L 19.1 20.5 Z M 16.9 5.7 L 19.1 3.5 L 20.5 4.9 L 18.3 7.1 Z M 3.5 19.1 L 5.7 16.9 L 7.1 18.3 L 4.9 20.5 Z");
     private readonly PathIcon themeGlyph = new() { Width = 17, Height = 17 };
@@ -46,7 +51,7 @@ internal sealed class ReaderWindow : Window
     private FeedSource[] currentSources = [];
     private int page = 1;
     private bool updating;
-    private bool sourceView;
+    private Section section;
     private bool dark;
 
     public ReaderWindow(ArticleStore store)
@@ -61,19 +66,20 @@ internal sealed class ReaderWindow : Window
         Background = canvas;
         Foreground = ink;
 
-        var appearance = store.ReadAppearance();
+        UpdateSidebarLabel(store.ReadAppearance());
         var sidebar = new StackPanel { Spacing = 10, Margin = new Thickness(16, 24) };
         sidebar.Children.Add(Label("CTI", 29, bold: true));
-        if (appearance.Visible) sidebar.Children.Add(Label(appearance.Label));
+        sidebar.Children.Add(sidebarLabel);
         sidebar.Children.Add(newsButton);
         sidebar.Children.Add(sourceButton);
+        sidebar.Children.Add(settingsButton);
         sidebar.Children.Add(Label("Masaüstü önizleme", 12));
-        newsButton.Click += (_, _) => ShowSources(false);
-        sourceButton.Click += (_, _) => ShowSources(true);
+        newsButton.Click += (_, _) => ShowSection(Section.News);
+        sourceButton.Click += (_, _) => ShowSection(Section.Sources);
+        settingsButton.Click += (_, _) => ShowSection(Section.Settings);
         themeButton.Content = themeGlyph;
         themeButton.Click += (_, _) => ToggleTheme();
 
-        var options = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
         options.Children.Add(Field("Ana bölüm", groups));
         options.Children.Add(Field("Alt konu", topics));
         options.Children.Add(Field("Yayıncı", sources));
@@ -86,7 +92,6 @@ internal sealed class ReaderWindow : Window
 
         scroll = new ScrollViewer { Content = stories };
         var header = new StackPanel { Spacing = 12, Margin = new Thickness(0, 0, 0, 14) };
-        var heading = Label("Haber arşivi", 24, bold: true);
         heading.VerticalAlignment = VerticalAlignment.Center;
         var headingRow = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { heading, themeButton } };
         Grid.SetColumn(themeButton, 1);
@@ -151,12 +156,19 @@ internal sealed class ReaderWindow : Window
         RestartPage();
     }
 
-    private void ShowSources(bool value)
+    private void ShowSection(Section value)
     {
-        sourceView = value;
-        sources.IsEnabled = !value;
-        search.IsEnabled = !value;
-        RestartPage();
+        if (section == value) return;
+        section = value;
+        heading.Text = section switch
+        {
+            Section.Settings => "Ayarlar",
+            Section.Sources => "Kaynak durumları",
+            _ => "Haber arşivi"
+        };
+        options.IsVisible = section != Section.Settings;
+        sources.IsEnabled = search.IsEnabled = section == Section.News;
+        Render();
     }
 
     private void RestartPage()
@@ -172,7 +184,12 @@ internal sealed class ReaderWindow : Window
         scroll.Offset = default;
         try
         {
-            if (sourceView)
+            if (section == Section.Settings)
+            {
+                ShowSettings();
+                return;
+            }
+            if (section == Section.Sources)
             {
                 status.Text = "Mevcut kaynak tercihleri · Bu önizlemede yalnızca görüntülenir.";
                 foreach (var source in currentSources)
@@ -245,7 +262,7 @@ internal sealed class ReaderWindow : Window
         if (!ListsFor(NewsCategory.Astronomy)) return false;
         groups.SelectedItem = roots.Single(root => root.Value == NewsCategory.ScienceTechnology);
         SelectTopic(NewsCategory.Security);
-        ShowSources(true);
+        ShowSection(Section.Sources);
         if (stories.Children.Count != 5 || !ListsFor(NewsCategory.Security) || store.ReadDesktopDarkMode()) return false;
         if (ExtendClientAreaToDecorationsHint || Grid.GetColumn(themeButton) != 1 || themeGlyph.Data != Moon
             || AutomationProperties.GetName(themeButton) != "Karanlık moda geç") return false;
@@ -254,9 +271,10 @@ internal sealed class ReaderWindow : Window
             || stories.Children.Count != 5 || themeGlyph.Data != Sun
             || AutomationProperties.GetName(themeButton) != "Aydınlık moda geç") return false;
         themeButton.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        if (!CheckSettingsFixture()) return false;
         return !store.ReadDesktopDarkMode() && ActualThemeVariant == ThemeVariant.Light
             && store.ReadSource(FeedSource.Microsoft) is { Enabled: true, Automatic: true }
-            && store.ReadAppearance() == new AppearanceSettings(true, "Test label");
+            && store.ReadAppearance() == AppearanceSettings.Default;
 
         void SelectTopic(NewsCategory category) =>
             topics.SelectedItem = ((IEnumerable<Choice<NewsCategory>>)topics.ItemsSource!).Single(choice => choice.Value == category);
@@ -291,9 +309,11 @@ internal sealed class ReaderWindow : Window
     private static TextBlock Label(string text, double size = 14, bool bold = false) =>
         new() { Text = text, FontSize = size, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal, TextWrapping = TextWrapping.Wrap };
 
-    private void ToggleTheme()
+    private void ToggleTheme() => SetTheme(!dark);
+
+    private void SetTheme(bool next)
     {
-        var next = !dark;
+        if (dark == next) return;
         try { store.SaveDesktopDarkMode(next); }
         catch (Microsoft.Data.Sqlite.SqliteException)
         {
@@ -306,6 +326,8 @@ internal sealed class ReaderWindow : Window
     private void ApplyTheme(bool useDark)
     {
         dark = useDark;
+        lightModeButton.IsEnabled = useDark;
+        darkModeButton.IsEnabled = !useDark;
         Application.Current!.RequestedThemeVariant = useDark ? ThemeVariant.Dark : ThemeVariant.Light;
         canvas.Color = Color.Parse(useDark ? "#181C1B" : "#F4F1EA");
         ink.Color = Color.Parse(useDark ? "#F0EEE7" : "#252D29");

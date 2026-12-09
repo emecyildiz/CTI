@@ -13,10 +13,11 @@ dotnet run --project app/cti-desktop/CtiDesktop.csproj
 Stop the browser preview first. Both programs use the same per-user Core
 data directory (on Windows, `%LOCALAPPDATA%\Emecworks\CTI-Core`). No import,
 reset, or copying is needed. The desktop preview reads the SQLite archive
-and saved summaries, source policies, and appearance. Collection, editing
-settings, reset, and generating new summaries remain in the browser preview
-for now. The moon/sun button at the top right remembers the desktop theme in the
-local database. The publisher selector is scoped to the selected subtopic
+and saved summaries and source policies. In **Ayarlar**, you can edit, hide
+or restore the sidebar subtitle and choose the theme. The moon/sun shortcut
+changes the same saved preference. Collection, editing source policies,
+resetting data, and generating new summaries remain in the browser preview
+for now. The publisher selector is scoped to the selected subtopic
 (or to the whole group when **Tümü** is selected). The legacy n8n edition
 and private VPS are separate.
 
