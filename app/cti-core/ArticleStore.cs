@@ -106,6 +106,23 @@ internal sealed class ArticleStore
             row.IsDBNull(5) ? null : row.GetBoolean(5), row.IsDBNull(6) ? null : row.GetInt32(6));
     }
 
+    internal IReadOnlyList<FeedSource> ReadDueAutomaticSources(DateTimeOffset now, TimeSpan interval)
+    {
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            SELECT source_id FROM source_state
+            WHERE enabled = 1 AND automatic = 1 AND (last_attempt IS NULL OR last_attempt <= $cutoff)
+            ORDER BY last_attempt, source_id;
+            """;
+        cmd.Parameters.AddWithValue("$cutoff", (now - interval).ToUnixTimeSeconds());
+        using var rows = cmd.ExecuteReader();
+        var result = new List<FeedSource>();
+        while (rows.Read())
+            if (FeedSource.Find(rows.GetString(0)) is { } source) result.Add(source);
+        return result;
+    }
+
     public void SetCollectionPolicy(FeedSource source, bool enabled, bool automatic)
     {
         using var db = Open();

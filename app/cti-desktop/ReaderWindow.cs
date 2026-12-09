@@ -54,12 +54,13 @@ internal sealed partial class ReaderWindow : Window
     private Section section;
     private bool dark;
 
-    public ReaderWindow(ArticleStore store, HttpClient sessionTransport, HttpClient feedTransport)
+    public ReaderWindow(ArticleStore store, HttpClient sessionTransport, HttpClient feedTransport, TimeProvider? collectionClock = null)
     {
         this.store = store;
         summaries = new SummaryCoordinator(store, null, TimeProvider.System, sessionTransport);
-        collection = new CollectionCoordinator(store, new FeedClient(feedTransport), TimeProvider.System,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CollectionCoordinator>.Instance);
+        this.collectionClock = collectionClock ?? TimeProvider.System;
+        collection = new CollectionCoordinator(store, new FeedClient(feedTransport), this.collectionClock,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CollectionCoordinator>.Instance, DailyInterval);
         Closed += (_, _) =>
         {
             collectionLifetime.Cancel();

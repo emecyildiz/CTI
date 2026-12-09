@@ -16,6 +16,8 @@ internal sealed class DesktopFixture : IDisposable
     public HttpClient FeedTransport { get; }
     public int RequestCount => handler.RequestCount;
     public int FeedRequestCount => feedHandler.RequestCount;
+    public FixtureClock Clock { get; } = new();
+    public bool FailNextFeed { set => feedHandler.FailNext = value; }
 
     public DesktopFixture()
     {
@@ -29,7 +31,7 @@ internal sealed class DesktopFixture : IDisposable
         var source = FeedSource.Microsoft;
         store.SetCollectionPolicy(source, enabled: true, automatic: true);
         store.SaveAppearance(new AppearanceSettings(true, "Test label"));
-        var now = DateTimeOffset.UtcNow;
+        var now = Clock.GetUtcNow();
         var articles = Enumerable.Range(1, 13).Select(i => new Article(
             $"https://www.microsoft.com/en-us/security/blog/desktop-fixture-{i}/", source.Name, $"Fixture {i}", now, FakeExcerpt)).ToArray();
         if (store.RecordCollection(source, store.ReadSource(source).Revision, false, now, articles) != 13)
@@ -46,9 +48,17 @@ internal sealed class DesktopFixture : IDisposable
         directory.Delete();
     }
 
+    internal sealed class FixtureClock : TimeProvider
+    {
+        private DateTimeOffset current = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => current;
+        public void Advance(TimeSpan delta) => current += delta;
+    }
+
     private sealed class FeedFixtureHandler : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
+        public bool FailNext { get; set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -56,6 +66,11 @@ internal sealed class DesktopFixture : IDisposable
             if (request.Method != HttpMethod.Get || request.RequestUri != FeedSource.BleepingComputer.FeedUri)
                 throw new InvalidOperationException("Unexpected desktop RSS request.");
             RequestCount++;
+            if (FailNext)
+            {
+                FailNext = false;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""

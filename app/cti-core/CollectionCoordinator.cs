@@ -6,7 +6,8 @@ using Microsoft.Data.Sqlite;
 namespace CtiCore;
 
 internal sealed class CollectionCoordinator(
-    ArticleStore store, FeedClient feed, TimeProvider clock, ILogger<CollectionCoordinator> logger)
+    ArticleStore store, FeedClient feed, TimeProvider clock, ILogger<CollectionCoordinator> logger,
+    TimeSpan? automaticInterval = null)
 {
     internal static readonly TimeSpan AutomaticInterval = TimeSpan.FromHours(1);
     private readonly ConcurrentDictionary<string, byte> collecting = new(StringComparer.Ordinal);
@@ -56,7 +57,7 @@ internal sealed class CollectionCoordinator(
     }
 
     private bool IsDue(SourceState state) => state.Enabled && state.Automatic &&
-        (state.LastAttempt is null || clock.GetUtcNow() - state.LastAttempt.Value >= AutomaticInterval);
+        (state.LastAttempt is null || clock.GetUtcNow() - state.LastAttempt.Value >= (automaticInterval ?? AutomaticInterval));
 }
 
 internal sealed class AutomaticCollector(CollectionCoordinator collection, TimeSpan pollInterval) : BackgroundService

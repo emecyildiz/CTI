@@ -22,10 +22,16 @@ internal sealed partial class ReaderWindow
             var busy = refreshing.Contains(source.Id);
             var change = new Button { Content = state.Enabled ? "Kaynağı kapat" : "Kaynağı aç" };
             var fetch = new Button { Content = busy ? "Getiriliyor…" : "Haberleri getir", IsEnabled = state.Enabled && !busy };
+            var automatic = new CheckBox
+            {
+                Content = "Günde bir kez otomatik kontrol", IsChecked = state.Automatic, IsEnabled = state.Enabled
+            };
             AutomationProperties.SetName(change, $"{change.Content} — {source.Name}");
             AutomationProperties.SetName(fetch, $"Haberleri getir — {source.Name}");
+            AutomationProperties.SetName(automatic, $"Günlük otomatik kontrol — {source.Name}");
             change.Click += (_, _) => ChangeSource(source);
             fetch.Click += async (_, _) => await RefreshSource(source);
+            automatic.Click += (_, _) => ChangeAutomatic(source, automatic.IsChecked == true);
             var details = state.LastAttempt is { } time
                 ? $"Son kontrol: {time.ToLocalTime():dd.MM.yyyy HH:mm} · " + (state.LastAttemptSucceeded == true
                     ? $"{state.LastAdded ?? 0} yeni haber" : "Haber alınamadı")
@@ -34,7 +40,8 @@ internal sealed partial class ReaderWindow
             {
                 Label(source.Name, 17, bold: true),
                 Label((state.Enabled ? "Açık" : "Kapalı") + " · " + details, 13),
-                ActionRow(change, fetch)
+                ActionRow(change, fetch),
+                automatic
             };
             if (!busy && sourceNotices.TryGetValue(source.Id, out var notice)) descendants.Add(Label(notice, 13));
             var card = Card(descendants.ToArray());
@@ -54,6 +61,21 @@ internal sealed partial class ReaderWindow
                 : "Kaynak açıldı. Haberleri elle getirebilirsin.";
         }
         catch (Microsoft.Data.Sqlite.SqliteException) { sourceNotices[source.Id] = "Kaynak tercihi kaydedilemedi."; }
+        Render(preserveScroll: true);
+    }
+
+    private void ChangeAutomatic(FeedSource source, bool enabled)
+    {
+        try
+        {
+            var state = store.ReadSource(source);
+            if (!state.Enabled) { Render(preserveScroll: true); return; }
+            store.SetCollectionPolicy(source, enabled: true, automatic: enabled);
+            sourceNotices[source.Id] = enabled
+                ? "Uygulama açıkken günde en fazla bir otomatik kontrol yapılır."
+                : "Otomatik kontrol kapalı. Haberleri elle getirebilirsin.";
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException) { sourceNotices[source.Id] = "Otomatik kontrol tercihi kaydedilemedi."; }
         Render(preserveScroll: true);
     }
 

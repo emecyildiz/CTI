@@ -1,7 +1,7 @@
 # CTI Desktop preview
 
 The desktop reader opens directly in a window. It does not start ASP.NET,
-bind to localhost, or start a background collector. Clicking a publisher link
+bind to localhost, or remain running after the window closes. Clicking a publisher link
 deliberately opens that HTTPS URL in the system browser.
 
 Run with the .NET 10 SDK from the repository root:
@@ -16,7 +16,13 @@ reset, or copying is needed. The desktop preview reads the SQLite archive
 and saved summaries. In **Kaynakları yönet**, choose a topic, turn on a
 publisher and select **Haberleri getir**. The source card reports the latest
 attempt. Turning a source off stops further collection without removing its
-saved news. There is no automatic collection in the desktop preview yet.
+saved news. Turn on **Günde bir kez otomatik kontrol** per publisher for
+opt-in collection while Desktop is open. The app checks which sources are due
+at startup and then with a local SQLite query every 30 minutes. Only a due,
+enabled publisher receives a network request, one publisher at a time. An
+automatic attempt waits at least 24 hours after the previous attempt,
+including a failed or manual attempt. Manual refresh remains available without
+waiting. RSS collection never calls Gemini.
 In **Ayarlar**, you can edit, hide
 or restore the sidebar subtitle and choose the theme. The moon/sun shortcut
 changes the same saved preference. Resetting data remains in the browser
@@ -47,6 +53,12 @@ architecture as supported until the packaged app has been installed and
 started on that target. Public installers should cover platform signing
 requirements, including macOS notarization. This preview does not create
 installers or publish a release.
+
+Installer work includes a separate, off-by-default **Start CTI in the
+background at sign-in** choice. It must register an ordinary per-user
+startup entry only with consent, offer a way to turn it off after setup, and
+remove it on uninstall. It must use the same daily, serial, opt-in RSS
+schedule and never trigger Gemini. Nothing is registered by this preview.
 
 The desktop CI builds the preview and opens and closes a window using a
 disposable archive. This is not a test of an installer or final packaging.

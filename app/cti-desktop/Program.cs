@@ -42,12 +42,16 @@ internal sealed class DesktopApp : Application
                 // The smoke test must never open the profile's real database.
                 var fixture = new DesktopFixture();
                 desktop.Exit += (_, _) => fixture.Dispose();
-                var window = new ReaderWindow(fixture.OpenArchive(), fixture.Transport, fixture.FeedTransport);
+                var window = new ReaderWindow(fixture.OpenArchive(), fixture.Transport, fixture.FeedTransport, fixture.Clock);
                 desktop.MainWindow = window;
                 window.Opened += async (_, _) =>
                 {
                     bool passed;
-                    try { passed = window.CheckFixture() && await window.CheckGeminiFixture(fixture) && await window.CheckSourceFixture(fixture); }
+                    try
+                    {
+                        passed = window.CheckFixture() && await window.CheckGeminiFixture(fixture)
+                            && await window.CheckSourceFixture(fixture) && await window.CheckDailyFixture(fixture);
+                    }
                     catch (Exception ex)
                     {
                         Console.Error.WriteLine($"Desktop smoke test failed: {ex.GetType().Name}");
@@ -82,7 +86,9 @@ internal sealed class DesktopApp : Application
                     var feedTransport = new HttpClient(FeedClient.CreateTransport());
                     desktop.Exit += (_, _) => transport.Dispose();
                     desktop.Exit += (_, _) => feedTransport.Dispose();
-                    desktop.MainWindow = new ReaderWindow(store, transport, feedTransport);
+                    var window = new ReaderWindow(store, transport, feedTransport);
+                    desktop.MainWindow = window;
+                    window.Opened += (_, _) => window.StartDailyCollection();
                 }
             }
         }
