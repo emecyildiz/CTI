@@ -39,8 +39,11 @@ internal sealed partial class ReaderWindow
                 Card(Label("Tema", 17, bold: true), Label("Aydınlık veya karanlık görünümü seç."), themes),
                 subtitleCard, GeminiCard(), ResetDataCard()
             ];
+            if (OperatingSystem.IsWindows() && WindowsScheduledRefresh.IsInstalledApp())
+                settingsContent = [..settingsContent, CreateWindowsStartupCard()];
         }
         UpdateGeminiControls();
+        if (OperatingSystem.IsWindows() && WindowsScheduledRefresh.IsInstalledApp()) UpdateWindowsStartup();
         foreach (var card in settingsContent) stories.Children.Add(card);
     }
 

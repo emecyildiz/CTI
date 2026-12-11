@@ -13,6 +13,22 @@ internal static class Program
     [STAThread]
     internal static int Main(string[] args)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            if (args is ["--verify-windows-scheduler"]) return WindowsScheduledRefresh.VerifyScheduler();
+            if (args is ["--background-refresh" or "--startup-enable" or "--startup-disable" or "--startup-remove"])
+            {
+                try
+                {
+                    var startup = WindowsScheduledRefresh.ForInstalledApp();
+                    if (args[0] == "--background-refresh") return startup.IsEnabled() ? DesktopDailyCollector.RunBackground() : 0;
+                    if (args[0] == "--startup-remove") startup.Remove();
+                    else startup.SetPreference(args[0] == "--startup-enable");
+                    return 0;
+                }
+                catch (Exception ex) when (WindowsScheduledRefresh.IsExpectedFailure(ex)) { return 1; }
+            }
+        }
         if (args.Length != 0 && args is not ["--smoke-test"]) return 2;
         return AppBuilder.Configure<DesktopApp>().UsePlatformDetect()
             .StartWithClassicDesktopLifetime(args);

@@ -7,9 +7,9 @@ namespace CtiDesktop;
 
 internal sealed partial class ReaderWindow
 {
-    private static readonly TimeSpan DailyInterval = TimeSpan.FromDays(1);
     private static readonly TimeSpan DueCheckInterval = TimeSpan.FromMinutes(30);
     private readonly TimeProvider collectionClock;
+    private readonly DesktopDailyCollector dailyCollector;
     private Task? dailyLoop;
 
     internal void StartDailyCollection()
@@ -42,21 +42,7 @@ internal sealed partial class ReaderWindow
         catch (ObjectDisposedException) when (token.IsCancellationRequested) { }
     }
 
-    private async Task<IReadOnlyList<FeedSource>> CollectDailyOnce(CancellationToken token)
-    {
-        token.ThrowIfCancellationRequested();
-        IReadOnlyList<FeedSource> due;
-        try { due = store.ReadDueAutomaticSources(collectionClock.GetUtcNow(), DailyInterval); }
-        catch (Microsoft.Data.Sqlite.SqliteException) { return []; }
-        var updated = new List<FeedSource>();
-        // One publisher at a time; no Gemini request and no downloaded full article here.
-        foreach (var source in due)
-        {
-            var result = await collection.Refresh(source, automatic: true, token);
-            if (result == "failed" || int.TryParse(result, out _)) updated.Add(source);
-        }
-        return updated;
-    }
+    private Task<IReadOnlyList<FeedSource>> CollectDailyOnce(CancellationToken token) => dailyCollector.RunOnce(token);
 
     internal async Task<bool> CheckDailyFixture(DesktopFixture fixture)
     {
@@ -84,6 +70,10 @@ internal sealed partial class ReaderWindow
         if (!store.ReadSource(source).Automatic || (await CollectDailyOnce(token)).Count != 0 || fixture.FeedRequestCount != before)
             return false;
         fixture.Clock.Advance(TimeSpan.FromMinutes(1));
+        using (var otherProcess = store.TryLockDesktopCollection())
+        {
+            if (otherProcess is null || (await CollectDailyOnce(token)).Count != 0 || fixture.FeedRequestCount != before) return false;
+        }
         if ((await CollectDailyOnce(token)).Count != 1 || (await CollectDailyOnce(token)).Count != 0
             || fixture.FeedRequestCount != before + 1) return false;
 

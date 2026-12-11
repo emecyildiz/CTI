@@ -61,7 +61,7 @@ internal sealed class DesktopFixture : IDisposable
 
     private static void DeleteArchive(DirectoryInfo archive)
     {
-        foreach (var name in new[] { "articles.sqlite3", "articles.sqlite3-wal", "articles.sqlite3-shm", "articles.sqlite3-journal" })
+        foreach (var name in new[] { "articles.sqlite3", "articles.sqlite3-wal", "articles.sqlite3-shm", "articles.sqlite3-journal", "desktop-rss.lock" })
             File.Delete(Path.Combine(archive.FullName, name));
         archive.Delete();
     }

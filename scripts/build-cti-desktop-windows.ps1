@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [string] $DotnetExe = 'dotnet',
     [string] $InnoCompiler = 'ISCC.exe',
-    [switch] $VerifyInstall
+    [switch] $VerifyInstall,
+    [switch] $VerifyScheduler
 )
 
 $ErrorActionPreference = 'Stop'
@@ -70,6 +71,10 @@ try {
     if (!(Test-Path -LiteralPath (Join-Path $payload 'CtiDesktop.exe') -PathType Leaf) -or
         !(Test-Path -LiteralPath (Join-Path $payload 'hostfxr.dll') -PathType Leaf)) { throw 'The self-contained Windows output is incomplete.' }
     Run-Exe (Join-Path $payload 'CtiDesktop.exe') '--smoke-test'
+    if ($VerifyScheduler) {
+        Run-Exe (Join-Path $payload 'CtiDesktop.exe') '--verify-windows-scheduler'
+        Write-Host 'PASS: an isolated Windows background task was registered disabled, enabled, and removed.'
+    }
     Compile-Setup $setupName
 
     if ($VerifyInstall) {

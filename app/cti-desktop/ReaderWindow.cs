@@ -59,8 +59,8 @@ internal sealed partial class ReaderWindow : Window
         this.store = store;
         summaries = new SummaryCoordinator(store, null, TimeProvider.System, sessionTransport);
         this.collectionClock = collectionClock ?? TimeProvider.System;
-        collection = new CollectionCoordinator(store, new FeedClient(feedTransport), this.collectionClock,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CollectionCoordinator>.Instance, DailyInterval);
+        collection = DesktopDailyCollector.CreateCoordinator(store, feedTransport, this.collectionClock);
+        dailyCollector = new DesktopDailyCollector(store, collection, this.collectionClock);
         Closed += (_, _) =>
         {
             collectionLifetime.Cancel();

@@ -9,10 +9,12 @@ internal sealed record SourceState(bool Enabled, bool Automatic, long Revision, 
 internal sealed partial class ArticleStore
 {
     private readonly string connectionString;
+    private readonly string desktopCollectionLock;
 
     public ArticleStore(string dataDirectory, bool enableDesktopTopicsForNewArchive = false)
     {
         Directory.CreateDirectory(dataDirectory);
+        desktopCollectionLock = Path.Combine(dataDirectory, "desktop-rss.lock");
         connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = Path.Combine(dataDirectory, "articles.sqlite3"),
@@ -129,6 +131,13 @@ internal sealed partial class ArticleStore
         while (rows.Read())
             if (FeedSource.Find(rows.GetString(0)) is { } source) result.Add(source);
         return result;
+    }
+
+    internal IDisposable? TryLockDesktopCollection()
+    {
+        try { return new FileStream(desktopCollectionLock, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     public void SetCollectionPolicy(FeedSource source, bool enabled, bool automatic)

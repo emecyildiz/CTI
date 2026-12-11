@@ -1,7 +1,7 @@
 # CTI Desktop preview
 
 The desktop reader opens directly in a window. It does not start ASP.NET,
-bind to localhost, or remain running after the window closes. Clicking a publisher link
+bind to localhost, or keep the desktop window running after it closes. Clicking a publisher link
 deliberately opens that HTTPS URL in the system browser.
 
 Run with the .NET 10 SDK from the repository root:
@@ -70,7 +70,7 @@ Use .NET 10, PowerShell 7 and the [Inno Setup](https://jrsoftware.org/inno-setup
 command-line compiler. From the repository root:
 
 ```powershell
-./scripts/build-cti-desktop-windows.ps1 -Version 0.1.0-preview.2 -OutputDirectory ./dist/CTI-Desktop-Windows-Setup -VerifyInstall
+./scripts/build-cti-desktop-windows.ps1 -Version 0.1.0-preview.3 -OutputDirectory ./dist/CTI-Desktop-Windows-Setup -VerifyInstall -VerifyScheduler
 ```
 
 Pass `-InnoCompiler` if `ISCC.exe` is not on PATH. The builder creates a
@@ -81,19 +81,32 @@ access. Install files default to `%LOCALAPPDATA%\Programs\Emecworks\CTI`;
 the existing `%LOCALAPPDATA%\Emecworks\CTI-Core` data directory is separate
 and is not removed by the uninstaller. The installer offers an optional
 desktop shortcut. Initial topics are chosen when the installed application
-first opens, not in the installer. The sign-in background option is not
-in this preview yet.
+first opens, not in the installer.
 
 `-VerifyInstall` additionally compiles a temporary installer with a separate
 identity and no public shortcuts or uninstall registration, installs in a
 temporary location, starts the installed app with synthetic test data, and
 tests uninstall. It does not install the public preview into your profile.
 
-Installer work includes a separate, off-by-default **Start CTI in the
-background at sign-in** choice. It must register an ordinary per-user
-startup entry only with consent, offer a way to turn it off after setup, and
-remove it on uninstall. It must use the same daily, serial, opt-in RSS
-schedule and never trigger Gemini. Nothing is registered by this preview.
+Interactive Windows setup shows a separate **Start CTI in the background
+at sign-in** checkbox, checked on a first install. It remembers the last
+choice, including changes from **Ayarlar → Windows başlangıcı**. Silent setup
+does not add or change this permission. Uninstall removes the scheduled task
+without deleting the archive. Resetting the archive clears all source-level
+automatic collection choices but does not change the Windows startup permission.
+
+Windows Task Scheduler starts a short, windowless RSS check after sign-in
+and at four-hour intervals while the user is signed in. It does not wake the
+computer or start on battery. No CTI process waits in memory between checks.
+Only a publisher explicitly configured for automatic collection can be
+contacted, at most once per 24 hours automatically and one publisher at
+a time. The scheduled worker and the open app share a lease to avoid
+overlapping scheduled sweeps. No Gemini requests are made in the background.
+The setting is currently available only for the installed Windows app.
+
+`-VerifyScheduler` registers a separate test task, verifies that its status
+can be enabled, and removes it. The real startup choice is not written;
+the worker refuses to fetch from a test location.
 
 The desktop CI builds the preview and opens and closes a window using a
 disposable archive. This is not a test of an installer or final packaging.
