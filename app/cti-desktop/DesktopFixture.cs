@@ -10,6 +10,7 @@ internal sealed class DesktopFixture : IDisposable
     internal const string FakeSummary = "Bu, test için üretilmiş kısa bir özettir.";
     private const string FakeExcerpt = "Desktop fixture RSS excerpt.";
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("cti-desktop-smoke-");
+    private readonly Dictionary<string, DirectoryInfo> topicArchives = new(StringComparer.Ordinal);
     private readonly FixtureHandler handler = new();
     private readonly FeedFixtureHandler feedHandler = new();
     public HttpClient Transport { get; }
@@ -39,13 +40,30 @@ internal sealed class DesktopFixture : IDisposable
         return new ArticleStore(directory.FullName);
     }
 
+    internal ArticleStore OpenTopicArchive(string name, bool enableSetup)
+    {
+        if (name is not ("fresh" or "skip" or "existing" or "edited")) throw new ArgumentException(nameof(name));
+        if (!topicArchives.TryGetValue(name, out var topicArchive))
+        {
+            topicArchive = directory.CreateSubdirectory(name);
+            topicArchives.Add(name, topicArchive);
+        }
+        return new ArticleStore(topicArchive.FullName, enableDesktopTopicsForNewArchive: enableSetup);
+    }
+
     public void Dispose()
     {
         Transport.Dispose();
         FeedTransport.Dispose();
+        foreach (var topicArchive in topicArchives.Values) DeleteArchive(topicArchive);
+        DeleteArchive(directory);
+    }
+
+    private static void DeleteArchive(DirectoryInfo archive)
+    {
         foreach (var name in new[] { "articles.sqlite3", "articles.sqlite3-wal", "articles.sqlite3-shm", "articles.sqlite3-journal" })
-            File.Delete(Path.Combine(directory.FullName, name));
-        directory.Delete();
+            File.Delete(Path.Combine(archive.FullName, name));
+        archive.Delete();
     }
 
     internal sealed class FixtureClock : TimeProvider

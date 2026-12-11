@@ -12,7 +12,12 @@ dotnet run --project app/cti-desktop/CtiDesktop.csproj
 
 Stop the browser preview first. Both programs use the same per-user Core
 data directory (on Windows, `%LOCALAPPDATA%\Emecworks\CTI-Core`). No import,
-reset, or copying is needed. The desktop preview reads the SQLite archive
+reset, or copying is needed. First-use choices never change an existing archive. When Desktop
+creates a brand-new archive, it offers a one-time **Başlangıç konuları**
+chooser on first launch after installation. Selected groups enable their
+reviewed publishers for manual collection only; nothing is downloaded and
+automatic collection stays off. **Şimdilik geç** retains the defaults.
+The desktop preview reads the SQLite archive
 and saved summaries. In **Kaynakları yönet**, choose a topic, turn on a
 publisher and select **Haberleri getir**. The source card reports the latest
 attempt. Turning a source off stops further collection without removing its
@@ -65,7 +70,7 @@ Use .NET 10, PowerShell 7 and the [Inno Setup](https://jrsoftware.org/inno-setup
 command-line compiler. From the repository root:
 
 ```powershell
-./scripts/build-cti-desktop-windows.ps1 -Version 0.1.0-preview.1 -OutputDirectory ./dist/CTI-Desktop-Windows-Setup -VerifyInstall
+./scripts/build-cti-desktop-windows.ps1 -Version 0.1.0-preview.2 -OutputDirectory ./dist/CTI-Desktop-Windows-Setup -VerifyInstall
 ```
 
 Pass `-InnoCompiler` if `ISCC.exe` is not on PATH. The builder creates a
@@ -75,8 +80,9 @@ runtime; it does not download files during setup or request administrator
 access. Install files default to `%LOCALAPPDATA%\Programs\Emecworks\CTI`;
 the existing `%LOCALAPPDATA%\Emecworks\CTI-Core` data directory is separate
 and is not removed by the uninstaller. The installer offers an optional
-desktop shortcut. Topic selection and the sign-in background option are
-not in this preview yet.
+desktop shortcut. Initial topics are chosen when the installed application
+first opens, not in the installer. The sign-in background option is not
+in this preview yet.
 
 `-VerifyInstall` additionally compiles a temporary installer with a separate
 identity and no public shortcuts or uninstall registration, installs in a

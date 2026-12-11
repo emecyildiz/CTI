@@ -6,11 +6,11 @@ namespace CtiCore;
 internal sealed record SourceState(bool Enabled, bool Automatic, long Revision, DateTimeOffset? LastAttempt,
     DateTimeOffset? LastSuccess, bool? LastAttemptSucceeded, int? LastAdded);
 
-internal sealed class ArticleStore
+internal sealed partial class ArticleStore
 {
     private readonly string connectionString;
 
-    public ArticleStore(string dataDirectory)
+    public ArticleStore(string dataDirectory, bool enableDesktopTopicsForNewArchive = false)
     {
         Directory.CreateDirectory(dataDirectory);
         connectionString = new SqliteConnectionStringBuilder
@@ -24,6 +24,8 @@ internal sealed class ArticleStore
         using var tx = db.BeginTransaction();
         using var cmd = db.CreateCommand();
         cmd.Transaction = tx;
+        cmd.CommandText = "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1;";
+        bool offerDesktopTopics = enableDesktopTopicsForNewArchive && cmd.ExecuteScalar() is null;
         cmd.CommandText = $"""
             CREATE TABLE IF NOT EXISTS articles (
                 url TEXT PRIMARY KEY NOT NULL,
@@ -62,6 +64,7 @@ internal sealed class ArticleStore
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 dark INTEGER NOT NULL CHECK (dark IN (0, 1))
             );
+            CREATE TABLE IF NOT EXISTS desktop_topics_pending (id INTEGER PRIMARY KEY CHECK (id = 1));
             CREATE TABLE IF NOT EXISTS reset_marker (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 generation INTEGER NOT NULL
@@ -69,6 +72,11 @@ internal sealed class ArticleStore
             INSERT OR IGNORE INTO reset_marker VALUES (1, 0);
             """;
         cmd.ExecuteNonQuery();
+        if (offerDesktopTopics)
+        {
+            cmd.CommandText = "INSERT INTO desktop_topics_pending VALUES (1);";
+            cmd.ExecuteNonQuery();
+        }
         cmd.CommandText = "SELECT 1 FROM pragma_table_info('articles') WHERE name = 'excerpt';";
         if (cmd.ExecuteScalar() is null)
         {
@@ -301,6 +309,7 @@ internal sealed class ArticleStore
             DELETE FROM articles;
             DELETE FROM appearance_settings;
             DELETE FROM desktop_theme;
+            DELETE FROM desktop_topics_pending;
             UPDATE reset_marker SET generation = generation + 1 WHERE id = 1;
             UPDATE source_state SET enabled = 0, automatic = 0, revision = revision + 1,
                 last_attempt = NULL, last_success = NULL, last_succeeded = NULL, last_added = NULL;

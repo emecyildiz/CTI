@@ -51,7 +51,7 @@ internal sealed class DesktopApp : Application
                     {
                         passed = window.CheckFixture() && await window.CheckGeminiFixture(fixture)
                             && await window.CheckSourceFixture(fixture) && await window.CheckDailyFixture(fixture)
-                            && await window.CheckResetFixture();
+                            && await window.CheckResetFixture() && await window.CheckTopicsFixture(fixture);
                     }
                     catch (Exception ex)
                     {
@@ -64,7 +64,7 @@ internal sealed class DesktopApp : Application
             else
             {
                 ArticleStore? store = null;
-                try { store = new ArticleStore(CoreOptions.Parse([]).DataDirectory); }
+                try { store = new ArticleStore(CoreOptions.Parse([]).DataDirectory, enableDesktopTopicsForNewArchive: true); }
                 catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     desktop.MainWindow = new Avalonia.Controls.Window
@@ -89,7 +89,11 @@ internal sealed class DesktopApp : Application
                     desktop.Exit += (_, _) => feedTransport.Dispose();
                     var window = new ReaderWindow(store, transport, feedTransport);
                     desktop.MainWindow = window;
-                    window.Opened += (_, _) => window.StartDailyCollection();
+                    window.Opened += async (_, _) =>
+                    {
+                        await window.OfferInitialTopics();
+                        if (window.IsVisible) window.StartDailyCollection();
+                    };
                 }
             }
         }
