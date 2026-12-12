@@ -58,7 +58,7 @@ plutil -lint "$info"
 # does not establish a Developer ID identity or pass Apple's notarization gate.
 [[ "$(lipo -archs "$payload/CtiDesktop")" == arm64 ]]
 while IFS= read -r -d '' native; do
-    lipo -verify_arch arm64 "$native"
+    lipo "$native" -verify_arch arm64
     codesign --force --sign - --timestamp=none "$native"
 done < <(find "$payload" -type f \( -name '*.dylib' -o -name createdump \) -print0)
 codesign --force --sign - --timestamp=none "$bundle"
