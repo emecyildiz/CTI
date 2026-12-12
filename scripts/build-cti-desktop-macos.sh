@@ -56,12 +56,26 @@ plutil -lint "$info"
 
 # Preview only: sign the bundled code ad hoc for local integrity checks. This
 # does not establish a Developer ID identity or pass Apple's notarization gate.
+sign_preview() {
+    local target=$1 attempt result
+    for attempt in 1 2 3; do
+        if result=$(LC_ALL=C codesign --force --sign - --timestamp=none "$target" 2>&1); then
+            return 0
+        fi
+        printf '%s\n' "$result" >&2
+        # A hosted runner clock can jump during signing. Never skip verification
+        # or retry unrelated signing errors.
+        if [[ "$result" != *"timestamps differ by "* || $attempt == 3 ]]; then return 1; fi
+        sleep 2
+    done
+}
 [[ "$(lipo -archs "$payload/CtiDesktop")" == arm64 ]]
 while IFS= read -r -d '' native; do
     lipo "$native" -verify_arch arm64
-    codesign --force --sign - --timestamp=none "$native"
+    if ! codesign --display "$native" >/dev/null 2>&1; then sign_preview "$native"; fi
+    codesign --verify --strict "$native"
 done < <(find "$payload" -type f \( -name '*.dylib' -o -name createdump \) -print0)
-codesign --force --sign - --timestamp=none "$bundle"
+sign_preview "$bundle"
 codesign --verify --deep --strict "$bundle"
 
 ln -s /Applications "$stage/image/Applications"
