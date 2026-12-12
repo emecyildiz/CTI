@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=CTI
+Comment=Read and organize news from your selected sources
+Comment[tr]=Seçtiğiniz kaynaklardan haberleri okuyun ve düzenleyin
+Exec=emecworks-cti
+Icon=emecworks-cti
+Terminal=false
+Categories=Network;News;

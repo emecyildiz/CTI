@@ -6,6 +6,10 @@ on:
     paths:
       - 'app/cti-desktop/**'
       - 'app/cti-core/**'
+      - 'installer/desktop/emecworks-cti.desktop'
+      - 'scripts/build-cti-desktop-linux.sh'
+      - 'tests/cti-desktop-linux-package.sh'
+      - 'LICENSE'
       - '.github/workflows/cti-desktop-validation.yml'
   workflow_dispatch:
 
@@ -54,3 +58,26 @@ jobs:
           if ($IsLinux) { xvfb-run -a dotnet $dll --smoke-test }
           else { dotnet $dll --smoke-test }
           exit $LASTEXITCODE
+      - name: Build the Ubuntu 24.04 x64 package
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: ${{ runner.temp }}/cti-desktop-sdk
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends desktop-file-utils xvfb xauth
+          bash "$GITHUB_WORKSPACE/scripts/build-cti-desktop-linux.sh" 0.1.0-preview.4 "$RUNNER_TEMP/cti-linux-package"
+      - name: Install, open and remove the tested Ubuntu package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tests/cti-desktop-linux-package.sh "$RUNNER_TEMP"/cti-linux-package/*.deb
+      - name: Store the tested Ubuntu preview for this CI run
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CTI-Desktop-Ubuntu-24.04-x64-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cti-linux-package/*.deb
+            ${{ runner.temp }}/cti-linux-package/*.deb.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

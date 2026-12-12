@@ -108,8 +108,27 @@ The setting is currently available only for the installed Windows app.
 can be enabled, and removes it. The real startup choice is not written;
 the worker refuses to fetch from a test location.
 
-The desktop CI builds the preview and opens and closes a window using a
-disposable archive. This is not a test of an installer or final packaging.
+### Ubuntu 24.04 x64 package preview
+
+On Ubuntu 24.04 x64 with the .NET 10 SDK, Python 3 and `desktop-file-utils`:
+
+```bash
+bash scripts/build-cti-desktop-linux.sh 0.1.0-preview.4 ./dist/CTI-Desktop-Linux
+```
+
+The resulting `.deb` includes .NET, the CTI launcher and an application-menu
+entry. It installs through the system package manager, which may fetch system
+libraries if they are missing. On the target desktop, verify the companion
+SHA-256 and use `sudo apt install ./CTI-Desktop-0.1.0-preview.4-Ubuntu-24.04-x64.deb`,
+then open **CTI** from the application menu. Removing `emecworks-cti` does not
+remove the current user's Core archive. This package does not register a login
+or background service. It is not intended for other distributions or ARM.
+
+In addition to the disposable window tests on all three runner operating systems,
+Linux CI installs and removes the actual `.deb`, checks the launcher and
+menu entry, and runs a synthetic RSS/archive smoke test on the installed program.
+If all those steps pass, the CI run stores a temporary package with its checksum;
+this does not publish a GitHub Release or replace testing in a real desktop session.
 
 The icon source is [Assets/cti.svg](Assets/cti.svg). To regenerate the
 checked-in window PNG and Windows ICO after editing it, run
