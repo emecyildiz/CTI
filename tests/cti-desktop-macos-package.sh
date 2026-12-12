@@ -41,6 +41,7 @@ test -s "$installed/Contents/Resources/CTI.icns"
 test -s "$installed/Contents/Resources/LICENSE.txt"
 test -s "$installed/Contents/Resources/ThirdPartyNotices/Runtime packages.txt"
 test "$(readlink "$installed/Contents/MacOS/libhostfxr.dylib")" = ../Frameworks/libhostfxr.dylib
+test "$(readlink "$installed/Contents/Resources/Runtime/libhostfxr.dylib")" = ../../Frameworks/libhostfxr.dylib
 test -f "$installed/Contents/Frameworks/libhostfxr.dylib"
 test "$(readlink "$installed/Contents/MacOS/CtiDesktop.dll")" = ../Resources/Runtime/CtiDesktop.dll
 test -f "$installed/Contents/Resources/Runtime/CtiDesktop.dll"

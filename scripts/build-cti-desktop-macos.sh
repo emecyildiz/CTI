@@ -54,6 +54,11 @@ for item in "$payload"/*; do
     esac
     mv "$item" "$bundle/Contents/$location/$leaf"
     ln -s "../$location/$leaf" "$item"
+    if [[ "$location" == Frameworks ]]; then
+        # The .NET host canonicalizes the managed entry assembly path before
+        # probing for hostfxr, so native files must also resolve from Runtime.
+        ln -s "../../Frameworks/$leaf" "$resources/Runtime/$leaf"
+    fi
 done
 shopt -u dotglob
 
