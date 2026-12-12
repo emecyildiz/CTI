@@ -44,9 +44,12 @@ import shutil
 import sys
 
 app, project_assets, output = map(pathlib.Path, sys.argv[1:])
-allowed = re.compile(r"(?:CtiDesktop|[^/]+\.(?:dll|pdb)|[^/]+\.so(?:\.[0-9.]+)?|Cti(?:Core|Desktop)\.(?:deps|runtimeconfig|staticwebassets\.endpoints)\.json)")
+allowed = re.compile(r"(?:[^/]+\.(?:dll|pdb)|[^/]+\.so(?:\.[0-9.]+)?|Cti(?:Core|Desktop)\.(?:deps|runtimeconfig|staticwebassets\.endpoints)\.json)")
+top_level = {"CtiDesktop", "createdump"}  # App host and the .NET runtime's native crash diagnostic helper.
 for item in app.rglob("*"):
-    if item.is_symlink() or (not item.is_dir() and not allowed.fullmatch(item.name)):
+    if item.is_symlink() or (not item.is_dir() and not (
+        allowed.fullmatch(item.name) or (item.parent == app and item.name in top_level)
+    )):
         sys.exit(f"Unexpected published file: {item.name}")
 assets = json.loads(project_assets.read_text(encoding="utf-8-sig"))
 libraries = json.loads((app / "CtiDesktop.deps.json").read_text(encoding="utf-8-sig"))["libraries"]
