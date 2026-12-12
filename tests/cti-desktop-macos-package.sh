@@ -40,7 +40,10 @@ plutil -lint "$info"
 test -s "$installed/Contents/Resources/CTI.icns"
 test -s "$installed/Contents/Resources/LICENSE.txt"
 test -s "$installed/Contents/Resources/ThirdPartyNotices/Runtime packages.txt"
-test -f "$installed/Contents/MacOS/libhostfxr.dylib"
+test "$(readlink "$installed/Contents/MacOS/libhostfxr.dylib")" = ../Frameworks/libhostfxr.dylib
+test -f "$installed/Contents/Frameworks/libhostfxr.dylib"
+test "$(readlink "$installed/Contents/MacOS/CtiDesktop.dll")" = ../Resources/Runtime/CtiDesktop.dll
+test -f "$installed/Contents/Resources/Runtime/CtiDesktop.dll"
 test ! -e "$installed/Contents/MacOS/CtiCore"
 [[ "$(lipo -archs "$installed/Contents/MacOS/CtiDesktop")" == arm64 ]]
 

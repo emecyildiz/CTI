@@ -28,7 +28,8 @@ umask 022
 bundle="$stage/image/CTI.app"
 payload="$bundle/Contents/MacOS"
 resources="$bundle/Contents/Resources"
-install -d "$payload" "$resources/ThirdPartyNotices" "$stage/CTI.iconset"
+frameworks="$bundle/Contents/Frameworks"
+install -d "$payload" "$resources/Runtime" "$resources/ThirdPartyNotices" "$frameworks" "$stage/CTI.iconset"
 
 dotnet publish "$repo/app/cti-desktop/CtiDesktop.csproj" -c Release -r osx-arm64 --self-contained \
     -o "$payload" --artifacts-path "$stage/build" --warnaserror -p:NuGetAuditMode=all "-p:Version=$version"
@@ -40,6 +41,21 @@ rm -f -- "$payload/CtiCore"
 python3 "$repo/scripts/cti-desktop-package-notices.py" osx-arm64 \
     "$payload" "$stage/build/obj/CtiDesktop/project.assets.json" "$resources/ThirdPartyNotices"
 install -m 0644 "$repo/LICENSE" "$resources/LICENSE.txt"
+
+# macOS signs native code in the standard code directories and seals managed
+# assemblies as resources. The app host still probes next to its executable.
+shopt -s dotglob
+for item in "$payload"/*; do
+    leaf=${item##*/}
+    case "$leaf" in
+        CtiDesktop|createdump) continue ;;
+        *.dylib) location=Frameworks ;;
+        *) location=Resources/Runtime ;;
+    esac
+    mv "$item" "$bundle/Contents/$location/$leaf"
+    ln -s "../$location/$leaf" "$item"
+done
+shopt -u dotglob
 
 icon="$repo/app/cti-desktop/Assets/cti.png"
 for size in 16 32 128 256 512; do
@@ -74,7 +90,7 @@ while IFS= read -r -d '' native; do
     lipo "$native" -verify_arch arm64
     if ! codesign --display "$native" >/dev/null 2>&1; then sign_preview "$native"; fi
     codesign --verify --strict "$native"
-done < <(find "$payload" -type f \( -name '*.dylib' -o -name createdump \) -print0)
+done < <(find "$frameworks" "$payload" -type f \( -name '*.dylib' -o -name createdump \) -print0)
 sign_preview "$bundle"
 codesign --verify --deep --strict "$bundle"
 
