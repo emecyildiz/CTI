@@ -130,6 +130,28 @@ menu entry, and runs a synthetic RSS/archive smoke test on the installed program
 If all those steps pass, the CI run stores a temporary package with its checksum;
 this does not publish a GitHub Release or replace testing in a real desktop session.
 
+### macOS 15+ Apple Silicon disk image preview
+
+On an Apple Silicon Mac with macOS 15 or later, select the .NET 10 SDK and use
+the native Apple packaging tools (Command Line Tools for `lipo`) and Python 3:
+
+```bash
+bash scripts/build-cti-desktop-macos.sh 0.1.0-preview.5 ./dist/CTI-Desktop-macOS
+```
+
+The `.dmg` includes a self-contained `CTI.app`, an Applications shortcut, and a
+companion SHA-256. There is no separate .NET download. The preview is **Apple
+Silicon only** and uses an **ad hoc signature for CI**, not a Developer ID and
+not notarization. It is not a public installer and the instructions do not
+ask users to weaken Gatekeeper. Before external distribution, sign and
+notarize with Apple and test the downloaded build on the target hardware.
+
+macOS CI verifies the disk image and checksum, mounts the image read-only,
+copies the application to a temporary directory, then opens that copy with a
+synthetic window/RSS fixture. It verifies the code signature, architecture,
+bundle icon and notices, and checks that removing the test app does not change
+an independent archive sentinel. The package does not register launch-at-login.
+
 The icon source is [Assets/cti.svg](Assets/cti.svg). To regenerate the
 checked-in window PNG and Windows ICO after editing it, run
 `node scripts/build-cti-desktop-icon.cjs` from the repository root with

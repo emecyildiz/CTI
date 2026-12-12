@@ -7,8 +7,12 @@ on:
       - 'app/cti-desktop/**'
       - 'app/cti-core/**'
       - 'installer/desktop/emecworks-cti.desktop'
+      - 'installer/desktop/CTI.Info.plist'
       - 'scripts/build-cti-desktop-linux.sh'
+      - 'scripts/build-cti-desktop-macos.sh'
+      - 'scripts/cti-desktop-package-notices.py'
       - 'tests/cti-desktop-linux-package.sh'
+      - 'tests/cti-desktop-macos-package.sh'
       - 'LICENSE'
       - '.github/workflows/cti-desktop-validation.yml'
   workflow_dispatch:
@@ -78,6 +82,27 @@ jobs:
           path: |
             ${{ runner.temp }}/cti-linux-package/*.deb
             ${{ runner.temp }}/cti-linux-package/*.deb.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Build the macOS Apple Silicon disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        working-directory: ${{ runner.temp }}/cti-desktop-sdk
+        run: bash "$GITHUB_WORKSPACE/scripts/build-cti-desktop-macos.sh" 0.1.0-preview.5 "$RUNNER_TEMP/cti-macos-package"
+      - name: Mount, copy and open the tested macOS application
+        if: runner.os == 'macOS'
+        timeout-minutes: 4
+        shell: bash
+        run: bash tests/cti-desktop-macos-package.sh "$RUNNER_TEMP"/cti-macos-package/*.dmg
+      - name: Store the tested macOS preview for this CI run
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CTI-Desktop-macOS-Apple-Silicon-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cti-macos-package/*.dmg
+            ${{ runner.temp }}/cti-macos-package/*.dmg.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
